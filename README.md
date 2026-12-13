@@ -9,7 +9,7 @@ Funciona en **Mac** y **Windows**. No funciona en celulares (Android o iPhone): 
 Necesitas [Claude Code](https://claude.com/claude-code) (app de escritorio, pestaña Code, o la terminal).
 
 ```
-/plugin marketplace add MOLEEDIT/feroz-editor
+/plugin marketplace add cagencyinc-boop/feroz-editor
 /plugin install feroz-editor@feroz-content-lab-editor
 ```
 
@@ -36,6 +36,8 @@ Si prefieres bajarlo como ZIP, sigue [INSTALAR.md](INSTALAR.md).
 - **Corte automático** de pausas, muletillas y tomas repetidas; se corrige palabra por palabra o marcando silencios sobre la onda del audio.
 - **Hook** propuesto con la clase Psicología del Hook: un pop-up muestra las variantes ya dibujadas sobre tu video (con y sin imágenes). Fuentes, colores y espaciado a elección; puedes subir tus propias fuentes.
 - **Apoyos sin banco que administrar:** señalas tus carpetas una vez (Asistente de rodaje → Tus fotos y videos). El editor anota qué hay en cada archivo sin copiarlo, busca en Pinterest lo que cada video necesita y propone.
+- **Banco de B-roll:** el Asistente de rodaje te dice qué tomas grabar en cada lugar (gimnasio, cocina, calle, casa, escritorio), con una foto de ejemplo de cada una. Las guardas en tu carpeta y el editor mira cada clip para usarlo donde cuadra con lo que dices.
+- **Repaso de la transcripción** antes de cortar: tu Claude corrige las palabras mal oídas y quita frases repetidas o intentos fallidos.
 - **Subtítulos** en minúsculas, mayúsculas o como lo dijiste, con la palabra clave resaltada aparte, en su propia línea.
 - **Línea de tiempo** para mover textos, imágenes, B-roll y zooms pegados a tus palabras.
 - **Canción** bajita con la voz nivelada y **revisión final** del MP4.

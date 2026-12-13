@@ -108,7 +108,7 @@ function vRodaje() {
         <p class="why">${esc(f.desc)}</p><ol class="guia">${f.guia.map((g) => `<li>${esc(g)}</li>`).join('')}</ol></article>
         <div class="row" style="justify-content:flex-start"><button class="btn main" id="editar">Ya grabé, vamos a editarlo</button></div>
         <article class="clip"><header><b>Lo que viene</b><span class="pronto">Pronto</span></header>
-          <p class="why">Prueba de encuadre antes de grabar, banco de B-roll y grabar desde el celular conectado.</p></article>
+          <p class="why">Prueba de encuadre antes de grabar y grabar desde el celular conectado.</p></article>
       </div></div></section>`);
   for (const x of LISTOS) {
     const b = h(`<button class="chip ${x.id === guiaDe ? 'on' : ''}">${esc(x.nombre)}</button>`);
@@ -229,7 +229,7 @@ function vFormato() {
 }
 
 // ---------- 3. Tu video ----------
-const FASES = [['subir', 'Subir lo que grabaste'], ['preparar', 'Pasarlo a vertical 1080 × 1920 y unir las tomas'], ['transcribir', 'Transcribir tu voz y proponer el corte'], ['cara', 'Ubicar tu cara y cortar el video']];
+const FASES = [['subir', 'Subir lo que grabaste'], ['preparar', 'Pasarlo a vertical 1080 × 1920 y unir las tomas'], ['transcribir', 'Transcribir tu voz y proponer el corte'], ['cara', 'Ubicar tu cara'], ['guion', 'Repasar la transcripción y quitar lo repetido'], ['cortar', 'Cortar el video']];
 function subir(lista) {
   const F = [...(lista || [])].filter((f) => f.type.startsWith('video/') || /\.(mov|mp4|m4v)$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true }));
   if (!F.length) return;
@@ -862,7 +862,7 @@ async function eligeApoyos(est, pl) { // segun lo que la persona dice, el editor
 function bancoApoyos(b, pl) { // en la Edicion no hay galeria: un boton y el editor propone
   const c = h(`<div class="banco"><div class="row izq"><button class="btn main" id="auto" ${banco.length || true ? '' : 'disabled'}>✦ Elegir apoyos según lo que digo</button>
     ${pl.medios.length ? '<button class="btn mini" id="otra">Quitar todos y proponer otra vez</button>' : ''}</div>
-    <span class="aviso" id="estB">El editor busca entre tus fotos, tus clips y Pinterest lo que encaja con tu guion, y lo pone en filas de 2 o 3 o a pantalla completa, de 3 a 6 segundos. Con ↻ cambias uno por otro parecido.</span></div>`);
+    <span class="aviso" id="estB">El editor busca entre tu banco de B-roll, tus fotos y Pinterest lo que encaja con tu guion, y lo pone seguido: filas de 2 o 3 fotos sobre tu cabeza y tus clips a pantalla completa. Con ↻ cambias uno por otro parecido.</span></div>`);
   const corre = async () => { c.querySelectorAll('button').forEach((x) => (x.disabled = true)); await eligeApoyos($('#estB', c), pl); c.querySelectorAll('button').forEach((x) => (x.disabled = false)); };
   $('#auto', c).onclick = corre;
   if ($('#otra', c)) $('#otra', c).onclick = async () => {
@@ -917,10 +917,81 @@ function vCarpetas() { // dentro de Asistente de rodaje: donde guarda la persona
   $('#mas', p).onclick = () => { const r = $('#ruta', p).value.trim(); if (r) guarda([...E.carpetas, r]); };
   return p;
 }
-const vAsistente = () => { // guia de grabacion o las carpetas de la persona
-  const v = rodajeVista === 'carpetas' ? vCarpetas() : vRodaje();
-  const t = h(`<div class="chips" style="margin-bottom:16px"><button class="chip ${rodajeVista === 'guia' ? 'on' : ''}" data-v="guia">Guía de grabación</button><button class="chip ${rodajeVista === 'carpetas' ? 'on' : ''}" data-v="carpetas">Tus fotos y videos</button></div>`);
-  t.querySelectorAll('[data-v]').forEach((b) => (b.onclick = async () => { rodajeVista = b.dataset.v; if (rodajeVista === 'carpetas') await traeIndice(); pintar(); }));
+// ---------- Banco de B-roll: nueve tomas por lugar, antes de editar ----------
+// Tres momentos (antes, proceso, resultado) por tres planos (abierto, medio, cerrado). Cada toma: vertical, 5 a 10 segundos, celular quieto.
+const PLANOS = ['Abierto', 'Medio', 'Cerrado'];
+const TOMAS = {
+  gimnasio: { nombre: 'Gimnasio', antes: ['Llegas caminando a la entrada del gimnasio.', 'De pie afuera con el maletín al hombro, listo para entrar.', 'Te quitas el buzo antes de empezar.'], proceso: ['Una serie completa en la polea, de cuerpo entero.', 'Una serie con mancuerna, de la cintura para arriba y de lado.', 'El brazo y el pecho de cerca mientras subes la mancuerna.'], resultado: ['De pie frente al espejo después de entrenar.', 'Te miras el brazo, respirando.', 'El detalle: el pecho o el abdomen de cerca.'] },
+  cocina: { nombre: 'Cocina', antes: ['Caminas hacia la cocina.', 'Frente a la estufa con el sartén listo.', 'Tus manos cortando la fruta.'], proceso: ['Cocinando, se ve toda la cocina.', 'Echas la sal o sirves, de la cintura para arriba.', 'Las manos sobre el sartén, de cerca.'], resultado: ['Sentado a la mesa comiendo.', 'Das el primer bocado.', 'El plato de cerca mientras le echas el último ingrediente.'] },
+  escritorio: { nombre: 'Escritorio', antes: ['De pie en tu oficina, se ve el espacio completo.', 'Sentado, pensando o hablando antes de empezar.', 'Tu mano con la cámara o el celular.'], proceso: ['Tú trabajando en el escritorio, grabado desde arriba o desde atrás.', 'Frente a las pantallas, de la cintura para arriba.', 'Tu mano en el teclado.'], resultado: ['En el sofá revisando el celular.', 'Escribes en el cuaderno.', 'Tu cara de cerca mirando la pantalla.'] },
+  calle: { nombre: 'Calle', antes: ['De pie en la calle, se ve el lugar.', 'Caminando con algo en la mano, de la cintura para arriba.', 'El reloj en tu muñeca antes de arrancar.'], proceso: ['Caminas o trotas alejándote de la cámara.', 'Trotas hacia la cámara.', 'Tu espalda de cerca mientras avanzas.'], resultado: ['Llegas al lugar y te detienes, se ve todo el sitio.', 'Te acomodas la gorra, de la cintura para arriba.', 'Miras el paisaje.'] },
+  casa: { nombre: 'Casa y familia', antes: ['Caminas por el pasillo de tu casa.', 'Saludas a tu pareja al llegar.', 'Una taza de café en la mano.'], proceso: ['En el sofá con tu pareja, se ve la sala.', 'Los dos compartiendo algo, de la cintura para arriba.', 'Las manos: le pasas la taza.'], resultado: ['Todos en la mesa al final del día.', 'Tú y tu pareja de pie, tranquilos.', 'Un momento de cerca con tu mascota.'] },
+  carro: { nombre: 'Carro', antes: ['El carro parqueado, con la puerta a la vista.', 'Tú dentro del carro, grabado desde afuera.', 'Tu mano encendiendo el carro.'], proceso: ['El carro andando, contigo en la ventana.', 'Tu perfil manejando.', 'Tus manos en el timón.'], resultado: ['El carro parqueado al llegar.', 'Tu cara en el retrovisor.', 'El frente del carro de cerca.'] },
+};
+const NOMBRE_MOM = { antes: 'Antes', proceso: 'Proceso', resultado: 'Resultado' };
+let brollEst = null, brollLugar = 'gimnasio';
+async function traeBroll(lugar) { brollEst = await fetch('/api/broll' + (lugar ? '/' + encodeURIComponent(lugar) + '?abrir=1' : ''), { method: lugar ? 'POST' : 'GET' }).then((r) => r.json()).catch(() => null); }
+let brollAbierta = null, brollT = 0;
+async function ponRaizBroll(L, est) {
+  const j = await fetch('/api/broll', { method: 'POST', body: JSON.stringify({ raices: L }) }).then((r) => r.json()).catch(() => ({ error: 'sin conexión con el programa' }));
+  if (j.error) { if (est) { est.className = 'aviso mal'; est.textContent = j.error; } return; }
+  brollEst = j; pintar();
+}
+function vBroll() {
+  const E = brollEst || { raiz: '', raices: [], carpetas: [], lugares: [] }, T = TOMAS[brollLugar], L = E.lugares.find((l) => l.id === brollLugar) || {};
+  const total = E.carpetas.reduce((a, c) => a + c.ids.length, 0), ab = E.carpetas.find((c) => c.nombre === brollAbierta);
+  const ocupado = E.escaneando || E.minis?.haciendo;
+  clearTimeout(brollT); if (ocupado) brollT = setTimeout(async () => { if (rodajeVista !== 'broll') return; await traeBroll(); pintar(); }, 4000); // mientras recorre el disco, se va llenando
+  const p = h(`<section class="step"><div class="say"><h2>Tu banco de B-roll</h2>
+    <p>Graba nueve tomas de apoyo por cada lugar donde grabas: tres momentos, cada uno en tres planos. Las fotos son un ejemplo de cómo se ve cada toma. El editor las pone a pantalla completa cuando hablas de eso.</p></div>
+    <div class="chips lug"></div>
+    
+    <div class="clips tomas" style="margin-top:12px"></div>
+    <div class="campo banco-pag" style="margin-top:12px"><h4>Cómo grabarlas</h4>
+      <ol class="guia"><li>Celular vertical y quieto: apoyado o en trípode, no en la mano.</li><li>Cada toma dura de 5 a 10 segundos. Deja 2 segundos quietos antes y después de la acción.</li><li>No mires a la cámara ni hables: haz la acción como si nadie grabara.</li><li>Abierto: todo tu cuerpo y parte del lugar. Medio: de la cintura para arriba. Cerrado: solo tus manos y lo que hacen.</li><li>Graba las nueve de una vez y guárdalas en una carpeta con el nombre del tema.</li></ol></div>
+    <div class="row izq" style="margin-top:16px"><button class="btn" id="abre">Abrir la carpeta de ${esc(T.nombre)}</button></div>
+    <div class="say" style="margin-top:34px"><h2>Lo que ya tienes</h2><p>Señala la carpeta donde guardas tu B-roll. Cada subcarpeta es un tema y el editor escoge de ahí.</p></div>
+    <div class="campo banco-pag"><h4>¿Dónde guardas tu B-roll?</h4><div class="filas"></div>
+      <div class="row izq"><input type="text" id="raiz" placeholder="Pega la ruta de tu carpeta de B-roll, por ejemplo /Volumes/Disco/B-ROLLS" style="flex:1;min-width:260px"><button class="btn main" id="pon">Usar esta carpeta</button></div>
+      <p class="aviso" id="estR">${total} tomas en ${E.carpetas.length} carpetas${E.escaneando ? ' · recorriendo la carpeta…' : ''}${E.minis?.haciendo ? ` · sacando la imagen de cada toma, faltan ${E.minis.faltan}` : ''}. No copia ni mueve nada: cada subcarpeta es un tema.</p></div>
+    <div class="galeria" style="margin-top:16px"></div>
+    </section>`);
+  for (const c of E.raices || []) {
+    const f = h(`<div class="fila"><span style="flex:1;font:400 12px var(--mono);overflow-wrap:anywhere">${esc(c)}</span><button class="x" aria-label="Dejar de usar esta carpeta">✕</button></div>`);
+    $('.x', f).onclick = () => ponRaizBroll(E.raices.filter((x) => x !== c), $('#estR', p));
+    $('.filas', p).append(f);
+  }
+  $('#pon', p).onclick = () => { const r = $('#raiz', p).value.trim(); if (r) ponRaizBroll([...(E.raices || []), r], $('#estR', p)); };
+  const G = $('.galeria', p);
+  if (ab) { // una carpeta abierta: todas sus tomas
+    G.append(h(`<div class="row izq" style="margin-bottom:12px"><button class="btn mini" id="atras">← Todas las carpetas</button><b style="text-transform:capitalize">${esc(ab.nombre)}</b><span class="aviso">${ab.ids.length} tomas</span></div>`));
+    const g = h('<div class="tomasg"></div>');
+    for (const n of ab.ids) g.append(h(`<i style="background-image:url(/api/mini/${n})"></i>`));
+    G.append(g); $('#atras', G).onclick = () => { brollAbierta = null; pintar(); };
+  } else if (E.carpetas.length) {
+    const g = h('<div class="carpetas"></div>');
+    for (const c of E.carpetas) {
+      const paso = Math.max(1, Math.floor(c.ids.length / 4)), M4 = [0, 1, 2, 3].map((k) => c.ids[Math.min(c.ids.length - 1, k * paso)]);
+      const b = h(`<button class="carp"><div class="mos">${M4.map((n) => `<i style="background-image:url(/api/mini/${n})"></i>`).join('')}</div><b>${esc(c.nombre)}</b><span>${c.ids.length} tomas</span></button>`);
+      b.onclick = () => { brollAbierta = c.nombre; pintar(); }; g.append(b);
+    }
+    G.append(g);
+  } else G.append(h(`<p class="aviso">${ocupado ? 'Recorriendo tu carpeta…' : 'Todavía no hay tomas en tu banco. Señala tu carpeta de B-roll arriba o graba las de abajo.'}</p>`));
+  for (const [k, t] of Object.entries(TOMAS)) {
+    const b = h(`<button class="chip ${k === brollLugar ? 'on' : ''}">${esc(t.nombre)}</button>`);
+    b.onclick = () => { brollLugar = k; pintar(); }; $('.lug', p).append(b);
+  }
+  for (const m of ['antes', 'proceso', 'resultado']) {
+    $('.tomas', p).append(h(`<article class="clip"><header><b>${NOMBRE_MOM[m]}</b><code>3 tomas</code></header>
+      <div class="ejemplos">${T[m].map((x, i) => `<figure><i style="background-image:url(previas/broll/${brollLugar}-${m}-${i + 1}.jpg)"></i><figcaption><b>${PLANOS[i]}</b><span>${esc(x)}</span></figcaption></figure>`).join('')}</div></article>`));
+  }
+  $('#abre', p).onclick = async () => { await traeBroll(brollLugar); pintar(); };
+  return p;
+}
+const vAsistente = () => { // guia de grabacion, banco de B-roll o las carpetas de la persona
+  const v = rodajeVista === 'carpetas' ? vCarpetas() : rodajeVista === 'broll' ? vBroll() : vRodaje();
+  const t = h(`<div class="chips" style="margin-bottom:16px"><button class="chip ${rodajeVista === 'guia' ? 'on' : ''}" data-v="guia">Guía de grabación</button><button class="chip ${rodajeVista === 'broll' ? 'on' : ''}" data-v="broll">Banco de B-roll</button><button class="chip ${rodajeVista === 'carpetas' ? 'on' : ''}" data-v="carpetas">Tus fotos y videos</button></div>`);
+  t.querySelectorAll('[data-v]').forEach((b) => (b.onclick = async () => { rodajeVista = b.dataset.v; if (rodajeVista === 'carpetas') await traeIndice(); if (rodajeVista === 'broll') await traeBroll(); pintar(); }));
   v.prepend(t); return v;
 };
 

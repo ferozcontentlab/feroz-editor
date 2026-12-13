@@ -62,11 +62,11 @@ const FALTA = {
 const sinClaude = (r) => r.cod === 127 || /not recognized|not found|ENOENT|no se reconoce/i.test(r.err);
 const sinSesion = (r) => /not logged in|please run \/login|invalid api key|authentication_error|token has expired|unauthorized/i.test((r.sal || '').slice(0, 600) + (r.err || '').slice(0, 600));
 // le pregunta algo al Claude de la persona (sin pantalla) y devuelve lo que contesto; si no se pudo, r.falta dice por que
-const preguntar = (pedido, extra = []) => new Promise((ok) => {
+const preguntar = (pedido, extra = [], espera = 240000) => new Promise((ok) => {
   if (!CLAUDE.hay || (!CLAUDE.shell && !fs.existsSync(CLAUDE.cmd))) CLAUDE = buscaClaude(); // pudo instalarse o actualizarse mientras tanto
   const fin = (r) => { if (sinClaude(r)) r.falta = FALTA.no; else if (r.cod !== 0 && sinSesion(r)) r.falta = FALTA.sesion; ok(r); };
   const p = spawn(CLAUDE.cmd, ['-p', ...extra], { cwd: os.tmpdir(), env: ENTORNO_CLAUDE, shell: CLAUDE.shell, windowsHide: true });
-  let sal = '', err = ''; const t = setTimeout(() => p.kill(), 240000);
+  let sal = '', err = ''; const t = setTimeout(() => p.kill(), espera);
   p.stdout.on('data', (c) => (sal += c)); p.stderr.on('data', (c) => (err += c));
   p.on('error', (e) => { clearTimeout(t); fin({ cod: 127, sal, err: String(e) }); });
   p.on('close', (cod) => { clearTimeout(t); fin({ cod, sal, err }); });
@@ -77,12 +77,34 @@ const preguntar = (pedido, extra = []) => new Promise((ok) => {
 // donde esta, una miniatura y una descripcion corta. Solo se convierte lo que termina dentro de un reel.
 const INDICE = path.join(DATOS, 'indice'), F_IND = path.join(INDICE, 'indice.json'), F_CARP = path.join(INDICE, 'carpetas.json');
 const FOTO = /\.(jpe?g|png|webp)$/i, CLIP = /\.(mp4|mov|m4v)$/i;
+// Banco de B-roll de la persona: FerozEditor/broll/<lugar>/<momento>/. Se recorre siempre, sin que haya que señalarlo.
+const BROLL = path.join(DATOS, 'broll'), MOMENTOS = ['antes', 'proceso', 'resultado'];
+const LUGARES = ['gimnasio', 'cocina', 'escritorio', 'calle', 'casa', 'carro'];
+// La persona puede señalar ademas la carpeta donde ya guarda su B-roll (un disco, por ejemplo): cada subcarpeta es un tema.
+const F_BR = path.join(DATOS, 'indice', 'broll.json');
+const raicesBroll = () => [...new Set([BROLL, ...leer(F_BR, [])])];
+const deBanco = (ruta) => { // ¿este archivo es del banco de B-roll? devuelve su lugar (la subcarpeta) y su momento
+  for (const raiz of raicesBroll()) {
+    const rel = path.relative(raiz, ruta); if (rel.startsWith('..') || path.isAbsolute(rel)) continue;
+    const p = rel.split(path.sep); if (p.length < 2) continue;
+    return { lugar: p[0].trim().toLowerCase(), momento: MOMENTOS.includes(p[1]) && p.length >= 3 ? p[1] : '' };
+  }
+  return null;
+};
+const estadoBroll = () => { // cuantos clips hay grabados en cada lugar y momento
+  const cuenta = (d) => { try { return fs.readdirSync(d).filter((x) => CLIP.test(x) && !x.startsWith('.')).length; } catch { return 0; } };
+  let extra = []; try { extra = fs.readdirSync(BROLL, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith('.') && !LUGARES.includes(e.name)).map((e) => e.name); } catch { /* aun no existe */ }
+  const C = {}; // lo que ya hay en el banco, por carpeta, con sus miniaturas
+  for (const [n, e] of Object.entries(indice())) if (e.propio && e.lugar && sirve(e)) (C[e.lugar] ??= []).push([e.ruta, n, e.tipo]);
+  const carpetas = Object.entries(C).map(([nombre, L]) => { L.sort((a, b) => a[0].localeCompare(b[0])); return { nombre, clips: L.filter((x) => x[2] === 'clip').length, fotos: L.filter((x) => x[2] === 'foto').length, ids: L.map((x) => x[1]) }; }).sort((a, b) => b.ids.length - a.ids.length);
+  return { raiz: BROLL, raices: leer(F_BR, []), carpetas, escaneando: EST.escaneando, minis: MINIS, lugares: [...LUGARES, ...extra].map((l) => ({ id: l, ...Object.fromEntries(MOMENTOS.map((m) => [m, cuenta(path.join(BROLL, l, m))])), sueltos: cuenta(path.join(BROLL, l)) })) };
+};
 let IND = null, guardaT = 0;
 const indice = () => (IND ??= leer(F_IND, {}));
 const guardaIndice = () => { clearTimeout(guardaT); guardaT = setTimeout(() => { fs.mkdirSync(INDICE, { recursive: true }); fs.writeFileSync(F_IND, JSON.stringify(IND)); }, 400); };
 const idDe = (ruta) => crypto.createHash('md5').update(path.resolve(ruta).toLowerCase()).digest('hex').slice(0, 10);
-const sirve = (e) => e.tipo === 'foto' || (e.h > e.w && e.dur >= 2 && e.dur <= 20); // clips verticales cortos; lo demas no entra a un reel
-const catalogo = () => Object.entries(indice()).filter(([, e]) => sirve(e)).map(([n, e]) => ({ n, tipo: e.tipo, cat: e.cat || '', desc: e.desc || e.carp || '' }));
+const sirve = (e) => e.tipo === 'foto' || (e.propio ? e.dur >= 1.5 : (e.h > e.w && e.dur >= 2 && e.dur <= 20)); // clips verticales cortos; lo demas no entra a un reel
+const catalogo = () => Object.entries(indice()).filter(([, e]) => sirve(e)).map(([n, e]) => ({ n, tipo: e.tipo, cat: e.cat || '', propio: !!e.propio, desc: (e.propio ? `TUYO · ${e.lugar}${e.momento ? ' · ' + e.momento : ''} · ` : '') + (e.desc || e.carp || '') }));
 const suave = (cmd, args) => new Promise((ok) => { // corre con prioridad baja para no frenar el computador
   const p = spawn(cmd, args, { windowsHide: true }); let s = '';
   try { os.setPriority(p.pid, os.constants.priority.PRIORITY_LOW); } catch { /* ya termino */ }
@@ -91,10 +113,20 @@ const suave = (cmd, args) => new Promise((ok) => { // corre con prioridad baja p
 const miniDe = async (n) => { // miniatura de un apoyo; se hace una vez
   const e = indice()[n], f = path.join(INDICE, 'mini', n + '.jpg');
   if (!e || !fs.existsSync(e.ruta)) return null;
-  if (!fs.existsSync(f)) { fs.mkdirSync(path.dirname(f), { recursive: true }); await suave('ffmpeg', ['-v', 'error', '-y', '-threads', '1', ...(e.tipo === 'clip' ? ['-ss', '0.5'] : []), '-i', e.ruta, '-frames:v', '1', '-vf', "scale='min(420,iw)':-2", '-q:v', '4', f]); }
+  if (!fs.existsSync(f)) { fs.mkdirSync(path.dirname(f), { recursive: true }); await suave('ffmpeg', ['-v', 'error', '-y', '-threads', '1', ...(e.tipo === 'clip' ? ['-ss', String(Math.min(4, Math.max(0.3, (e.dur || 1) * 0.4)).toFixed(1))] : []), '-i', e.ruta, '-frames:v', '1', '-vf', "scale='min(420,iw)':-2", '-q:v', '4', f]); }
   return fs.existsSync(f) ? f : null;
 };
 const EST = { escaneando: false, mirando: false, mirados: 0, error: '' };
+const MINIS = { haciendo: false, faltan: 0 };
+async function miniaturas() { // deja lista la miniatura de cada toma del banco, de a 3, para que la galeria abra de una
+  if (MINIS.haciendo) return; MINIS.haciendo = true;
+  try {
+    const L = Object.entries(indice()).filter(([n, e]) => e.propio && sirve(e) && !fs.existsSync(path.join(INDICE, 'mini', n + '.jpg'))).map(([n]) => n);
+    MINIS.faltan = L.length;
+    const uno = async () => { while (L.length) { await miniDe(L.shift()); MINIS.faltan = L.length; } };
+    await Promise.all([uno(), uno(), uno()]);
+  } finally { MINIS.haciendo = false; MINIS.faltan = 0; }
+}
 async function escanear() { // busca archivos nuevos en las carpetas señaladas y quita los que ya no existen
   if (EST.escaneando) return; EST.escaneando = true;
   try {
@@ -103,30 +135,34 @@ async function escanear() { // busca archivos nuevos en las carpetas señaladas 
     const huella = (f) => { try { const fd = fs.openSync(f, 'r'), b = Buffer.alloc(65536), k = fs.readSync(fd, b, 0, 65536, 0); fs.closeSync(fd); return fs.statSync(f).size + ':' + crypto.createHash('md5').update(b.subarray(0, k)).digest('hex'); } catch { return ''; } };
     const vistas = new Set();
     for (const e of Object.values(I)) if (e.tipo === 'foto') { e.hu ??= huella(e.ruta); vistas.add(e.hu); }
-    for (const carpeta of leer(F_CARP, [])) {
+    for (const carpeta of [...new Set([...raicesBroll(), ...leer(F_CARP, [])])]) {
       for (const f of recorre(carpeta)) {
         const n = idDe(f); if (I[n]) continue;
         const carp = path.basename(path.dirname(f));
-        if (FOTO.test(f)) { const hu = huella(f); if (vistas.has(hu)) continue; vistas.add(hu); I[n] = { ruta: f, tipo: 'foto', carp, hu }; }
+        if (FOTO.test(f)) { const hu = huella(f); if (vistas.has(hu)) continue; vistas.add(hu); I[n] = { ruta: f, tipo: 'foto', carp, hu }; const b = deBanco(f); if (b) Object.assign(I[n], { propio: 1, lugar: b.lugar, momento: b.momento, cat: b.lugar.slice(0, 40) }); }
         else {
           const r = await suave('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height:stream_side_data=rotation:format=duration', '-of', 'json', f]);
           try { const j = JSON.parse(r.sal), s = j.streams[0], rot = Math.abs(Number(s.side_data_list?.[0]?.rotation || 0)), gira = rot === 90 || rot === 270; I[n] = { ruta: f, tipo: 'clip', carp, w: gira ? s.height : s.width, h: gira ? s.width : s.height, dur: Math.round(Number(j.format.duration) * 10) / 10 }; } catch { continue; }
+          const b = deBanco(f); if (b) Object.assign(I[n], { propio: 1, lugar: b.lugar, momento: b.momento, cat: b.lugar.slice(0, 40) });
         }
         guardaIndice();
       }
     }
   } finally { EST.escaneando = false; }
-  mirar();
+  miniaturas(); mirar();
 }
 async function mirar() { // el Claude de la persona mira (una sola vez) lo que aun no tiene descripcion, de a 10 y sin afan
   if (EST.mirando) return; EST.mirando = true;
   try {
     while (EST.mirados < 400) { // tope por sesion, para no gastar de mas sin que la persona lo pida
-      const I = indice(), faltan = Object.entries(I).filter(([, e]) => sirve(e) && !e.cat).slice(0, 10);
+      // el banco de B-roll ya trae su tema (la carpeta), pero hay que saber que se ve en cada toma para no poner una que no es.
+      // Solo si es un banco de tamaño normal: uno de miles no se mira solo, para no gastar el plan de la persona.
+      const I = indice(), banco = Object.values(I).filter((e) => e.propio && !e.visto && sirve(e)).length <= 150;
+      const faltan = Object.entries(I).filter(([, e]) => sirve(e) && (!e.cat || (banco && e.propio && !e.visto))).slice(0, 10);
       if (!faltan.length) break;
       const rutas = []; for (const [n] of faltan) rutas.push(await miniDe(n));
       const ok = faltan.map((x, i) => [x, rutas[i]]).filter(([, r]) => r);
-      for (const [[n], r] of faltan.map((x, i) => [x, rutas[i]])) if (!r) I[n].cat = 'sin clasificar'; // no se pudo abrir
+      for (const [[n], r] of faltan.map((x, i) => [x, rutas[i]])) if (!r) { I[n].cat ||= 'sin clasificar'; I[n].visto = 1; } // no se pudo abrir
       if (ok.length) {
         const temas = [...new Set(Object.values(I).map((e) => e.cat).filter((c) => c && c !== 'sin clasificar'))].slice(0, 60);
         const pedido = `Describe estas ${ok.length} imágenes del archivo personal de un creador de contenido (fotos y cuadros de sus videos), para poder buscarlas después. Lee cada una con la herramienta Read, con su ruta exacta:
@@ -138,8 +174,8 @@ Para cada una da:
 Responde SOLO con JSON válido, sin texto antes ni después: [{"i":0,"cat":"","desc":""}]`;
         const r = await preguntar(pedido, ['--allowedTools', 'Read', '--add-dir', path.join(INDICE, 'mini')]);
         if (r.falta) { EST.error = r.falta; break; }
-        try { for (const x of JSON.parse(r.sal.slice(r.sal.indexOf('['), r.sal.lastIndexOf(']') + 1))) { const n = ok[x.i]?.[0]?.[0]; if (n && x.cat) { I[n].cat = String(x.cat).trim().toLowerCase().slice(0, 40); I[n].desc = String(x.desc || '').slice(0, 140); } } } catch { EST.error = 'Claude no respondió bien'; break; }
-        for (const [[n]] of ok) if (!I[n].cat) I[n].cat = 'sin clasificar';
+        try { for (const x of JSON.parse(r.sal.slice(r.sal.indexOf('['), r.sal.lastIndexOf(']') + 1))) { const n = ok[x.i]?.[0]?.[0]; if (n && x.cat) { if (!I[n].propio) I[n].cat = String(x.cat).trim().toLowerCase().slice(0, 40); I[n].desc = String(x.desc || '').slice(0, 140); I[n].visto = 1; } } } catch { EST.error = 'Claude no respondió bien'; break; }
+        for (const [[n]] of ok) { if (!I[n].cat) I[n].cat = 'sin clasificar'; I[n].visto = 1; }
         EST.mirados += ok.length; EST.error = '';
       }
       guardaIndice();
@@ -202,10 +238,50 @@ function medidas(video) { // ancho, alto (ya girado) y duracion de un video
   } catch { return null; }
 }
 
+// Antes de cortar, el Claude de la persona repasa la propuesta: corrige lo que la transcripcion oyo mal y marca
+// los intentos repetidos y los comentarios fuera de guion que el corte automatico no vio. Si no hay Claude, se sigue igual.
+async function pulirGuion(d) {
+  const f = path.join(d, 'corte.json'), corte = leer(f, null); if (!corte?.palabras?.length) return;
+  const P = corte.palabras, vivas = P.map((p, i) => [p, i]).filter(([p]) => !p.q && !p.s);
+  if (vivas.length < 12) return;
+  const pedido = `Esta es la transcripción automática, palabra por palabra, de un video vertical donde una persona habla a cámara en español. Cada palabra lleva su número. Antes de editar el video hay que repasarla.
+
+${vivas.map(([p, i]) => `${i}:${p.w}`).join(' ')}
+
+Haz dos cosas, con cuidado y sin inventar:
+
+1. "corregir": palabras que la transcripción oyó mal: palabras que no existen, nombres propios o términos mal escritos, o una palabra que no tiene sentido en la frase y por cómo suena es claramente otra (por ejemplo "estodicismo" es "estoicismo", "comice mal" es "comí mal", "personal de secundario" es "personaje secundario"). Devuelve el número y la palabra corregida, conservando su puntuación y sus mayúsculas. Una palabra por número. Si la transcripción partió una sola palabra en dos, pon la palabra correcta en el primer número y "" en el segundo. No cambies el estilo ni la forma de hablar de la persona, ni corrijas su gramática: solo lo que está mal oído. Si dudas, no la toques.
+
+2. "quitar": rangos [desde, hasta] (números inclusive) de palabras que sobran en el video final:
+- Intentos repetidos: la persona empieza una frase, se equivoca y la vuelve a decir. Quita los intentos fallidos y deja el último completo.
+- Comentarios para sí misma o para quien graba, fuera del guion ("eso quedó mal", "otra vez", "espera", "eso está muy separado pero bueno").
+No quites repeticiones dichas a propósito (énfasis, enumeraciones) ni recortes el contenido. Lo que quede debe leerse de corrido.
+
+Responde SOLO con JSON válido, sin texto antes ni después: {"corregir":[{"i":0,"w":""}],"quitar":[[0,0]]}`;
+  const r = await preguntar(pedido); if (r.falta || r.cod !== 0) return;
+  let R; try { R = JSON.parse(r.sal.slice(r.sal.indexOf('{'), r.sal.lastIndexOf('}') + 1)); } catch { return; }
+  const ok = (i) => Number.isInteger(i) && P[i] && !P[i].q && !P[i].s; let n = 0, q = 0;
+  for (const c of Array.isArray(R.corregir) ? R.corregir.slice(0, 60) : []) {
+    if (!ok(c.i) || typeof c.w !== 'string' || c.w.length > 40 || /\s/.test(c.w.trim())) continue;
+    P[c.i].antes = P[c.i].w; P[c.i].w = c.w.trim(); n++;
+  }
+  for (const x of Array.isArray(R.quitar) ? R.quitar.slice(0, 30) : []) {
+    const [a, b] = Array.isArray(x) ? x : []; if (!Number.isInteger(a) || !Number.isInteger(b) || b < a || b - a > 60) continue;
+    for (let i = a; i <= b; i++) if (ok(i)) { P[i].q = 'repetida'; q++; }
+  }
+  if (q > vivas.length * 0.4) return; // algo salio mal: no se le quita casi la mitad del video a nadie
+  for (let i = P.length - 1; i > 0; i--) if (P[i].w === '' && !P[i].s) { // la palabra que estaba partida en dos queda en una sola
+    let k = i - 1; while (k >= 0 && (P[k].s || P[k].q)) k--;
+    if (k >= 0 && !P[i].q) P[k].t1 = Math.max(P[k].t1, P[i].t1);
+    if (k >= 0) P.splice(i, 1); else P[i].w = P[i].antes;
+  }
+  if (n || q) fs.writeFileSync(f, JSON.stringify(corte, null, 1));
+}
+
 function ingerir(id, videos, formato) { // una o varias tomas: se unen en el orden en que llegaron
   const d = dirP(id), est = { fase: 'preparar', error: '' };
   ingestas.set(id, est);
-  const py = python(['build', videos[0], id, '--dur', '0', ...videos.slice(1).flatMap((v) => ['--toma', v])]);
+  const py = python(['build', videos[0], id, '--dur', '0', '--sin-corte', ...videos.slice(1).flatMap((v) => ['--toma', v])]);
   let sal = '';
   py.stdout.on('data', (c) => {
     sal += c;
@@ -214,11 +290,20 @@ function ingerir(id, videos, formato) { // una o varias tomas: se unen en el ord
   });
   py.stderr.on('data', (c) => (sal += c));
   py.on('error', (e) => { est.fase = 'error'; est.error = String(e); });
-  py.on('close', (cod) => {
+  py.on('close', async (cod) => {
     if (cod !== 0) { est.fase = 'error'; est.error = sal.trim().slice(-500) || 'falló el proceso'; return; }
-    fs.writeFileSync(path.join(d, 'plan.json'), JSON.stringify({ formato }, null, 1));
-    for (const v of videos) fs.rmSync(v, { force: true });
-    est.fase = 'listo';
+    est.fase = 'guion';
+    try { await pulirGuion(d); } catch { /* sin repaso: queda la propuesta automatica */ }
+    est.fase = 'cortar'; let sal2 = '';
+    const py2 = python(['recortar', id]);
+    py2.stdout.on('data', (c) => (sal2 += c)); py2.stderr.on('data', (c) => (sal2 += c));
+    py2.on('error', (e) => { est.fase = 'error'; est.error = String(e); });
+    py2.on('close', (cod2) => {
+      if (cod2 !== 0) { est.fase = 'error'; est.error = sal2.trim().slice(-500) || 'falló el corte'; return; }
+      fs.writeFileSync(path.join(d, 'plan.json'), JSON.stringify({ formato }, null, 1));
+      for (const v of videos) fs.rmSync(v, { force: true });
+      est.fase = 'listo';
+    });
   });
 }
 
@@ -300,6 +385,30 @@ async function api(req, res, p, url) {
     }
     return json(res, estadoIndice());
   }
+  if (que === 'broll') { // banco de B-roll: GET lo cuenta; POST /api/broll/<lugar> crea sus carpetas y las abre
+    if (req.method === 'POST' && !id) { // la persona señala la carpeta donde ya guarda su B-roll
+      const c = JSON.parse((await cuerpo(req)).toString('utf8') || '{}').raices;
+      if (!Array.isArray(c)) return json(res, { error: 'raices' }, 400);
+      const L = [...new Set(c.map((x) => String(x || '').trim().replace(/^"|"$/g, '')).filter(Boolean).map((x) => path.resolve(x)))];
+      const mala = L.find((d) => !fs.existsSync(d) || !fs.statSync(d).isDirectory());
+      if (mala) return json(res, { error: 'No encuentro esa carpeta: ' + mala }, 400);
+      fs.mkdirSync(INDICE, { recursive: true }); fs.writeFileSync(F_BR, JSON.stringify(L, null, 1));
+      for (const e of Object.values(indice())) if (e.tipo === 'clip' || e.propio) { const b = deBanco(e.ruta); if (b && !e.propio) Object.assign(e, { propio: 1, lugar: b.lugar, momento: b.momento, cat: e.cat || b.lugar }); else if (!b && e.propio) { delete e.propio; delete e.lugar; delete e.momento; } }
+      guardaIndice(); escanear();
+    } else if (req.method === 'POST') {
+      const lugar = String(id || '').toLowerCase().normalize('NFD').replace(/[^a-z0-9 -]/g, '').trim().replace(/\s+/g, '-').slice(0, 30);
+      if (!lugar) return json(res, { error: 'lugar' }, 400);
+      for (const m of MOMENTOS) fs.mkdirSync(path.join(BROLL, lugar, m), { recursive: true });
+      if (url.searchParams.get('abrir') === '1') spawn(process.platform === 'win32' ? 'explorer' : process.platform === 'darwin' ? 'open' : 'xdg-open', [path.join(BROLL, lugar)], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
+      escanear();
+    } else if (!EST.escaneando) { // al abrir la pantalla: si la persona metio o saco tomas de sus carpetas, se anotan ya, sin esperar
+      const e = estadoBroll(), lista = (d) => { try { return fs.readdirSync(d).filter((x) => CLIP.test(x) && !x.startsWith('.')).map((x) => path.join(d, x)); } catch { return []; } };
+      const enDisco = e.lugares.flatMap((l) => [path.join(BROLL, l.id), ...MOMENTOS.map((m) => path.join(BROLL, l.id, m))].flatMap(lista)).sort().join('|');
+      const anotados = Object.values(indice()).filter((x) => x.tipo === 'clip' && !path.relative(BROLL, x.ruta).startsWith('..')).map((x) => x.ruta).sort().join('|');
+      if (enDisco !== anotados) { escanear(); return json(res, { ...e, escaneando: true }); }
+    }
+    return json(res, estadoBroll());
+  }
   if (!ID.test(id || '')) return json(res, { error: 'id' }, 400);
   const d = dirP(id);
   if (que === 'subir' && req.method === 'PUT') { // recibe una toma; con la ultima arranca el proceso
@@ -348,7 +457,7 @@ async function api(req, res, p, url) {
     for (const f of lista(di, new RegExp('^' + a + '\\.'))) fs.rmSync(path.join(di, f), { force: true });
     const sal = path.join(di, a + (e.tipo === 'clip' ? '.mp4' : '.jpg')), tmp = path.join(di, '_' + a + (e.tipo === 'clip' ? '.tmp.mp4' : '.tmp.jpg'));
     const r = e.tipo === 'clip'
-      ? await correr('ffmpeg', ['-v', 'error', '-y', '-t', '12', '-i', e.ruta, '-an', '-vf', "scale='min(1080,iw)':-2,fps=30", '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-g', '10', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', tmp])
+      ? await correr('ffmpeg', ['-v', 'error', '-y', ...(e.dur > 8 ? ['-ss', String(Math.min(e.dur * 0.2, 6).toFixed(1))] : []), '-t', '12', '-i', e.ruta, '-an', '-vf', "scale='min(1080,iw)':-2,fps=30", '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-g', '10', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', tmp])
       : await correr('ffmpeg', ['-v', 'error', '-y', '-i', e.ruta, '-frames:v', '1', '-vf', "scale='min(1600,iw)':-2", '-q:v', '3', tmp]);
     if (r.cod !== 0 || !fs.existsSync(tmp)) { fs.rmSync(tmp, { force: true }); return json(res, { error: 'no se pudo preparar ese apoyo' }, 500); }
     fs.renameSync(tmp, sal);
@@ -358,18 +467,19 @@ async function api(req, res, p, url) {
     const pal = (leer(path.join(d, 'words.json'), {}).palabras || []), dp = path.join(d, 'pinterest'), hecho = path.join(dp, 'busquedas.json');
     if (fs.existsSync(hecho) && url.searchParams.get('otra') !== '1') return json(res, { ...leer(hecho, {}), ya: 1 });
     if (pal.length < 5) return json(res, { error: 'este reel no tiene palabras transcritas' }, 400);
+    const nB = Math.min(14, Math.max(6, Math.round((pal[pal.length - 1].t1 || 0) / 7)));
     const r = await preguntar(`Esto dice alguien en un reel:
 <dicho>
 ${pal.map((w) => w.w).join(' ')}
 </dicho>
-Voy a buscar en Pinterest imágenes de apoyo con estética cuidada para ilustrarlo. Dame 6 búsquedas: cada una nombra algo concreto que se menciona o que representa una idea del video (un objeto, un lugar, una acción), de 2 a 4 palabras, en inglés, y termina con la palabra aesthetic. Que sean distintas entre sí. Para cada una da también "tema": una o dos palabras en español.
+Voy a buscar en Pinterest imágenes de apoyo con estética cuidada para ilustrarlo. Dame ${nB} búsquedas, en el orden en que aparecen las ideas: cada una nombra algo concreto que se menciona o que representa una idea del video (un objeto, un lugar, una acción), de 2 a 4 palabras, en inglés, y termina con la palabra aesthetic. Que sean distintas entre sí. Para cada una da también "tema": una o dos palabras en español.
 Responde SOLO con JSON válido: [{"q":"barrel sauna aesthetic","tema":"sauna"}]`);
     if (r.falta) return json(res, { error: r.falta }, 500);
-    let B; try { B = JSON.parse(r.sal.slice(r.sal.indexOf('['), r.sal.lastIndexOf(']') + 1)).filter((b) => b.q).slice(0, 6); } catch { return json(res, { error: 'no pude armar las búsquedas' }, 500); }
+    let B; try { B = JSON.parse(r.sal.slice(r.sal.indexOf('['), r.sal.lastIndexOf(']') + 1)).filter((b) => b.q).slice(0, nB); } catch { return json(res, { error: 'no pude armar las búsquedas' }, 500); }
     fs.mkdirSync(dp, { recursive: true });
     const I = indice(), bajadas = new Set(); let n = 0;
     for (const [k, b] of B.entries()) {
-      let pins = []; try { pins = await pinterest(String(b.q), 5); } catch { /* sin conexion o Pinterest no contesto */ }
+      let pins = []; try { pins = await pinterest(String(b.q), 6); } catch { /* sin conexion o Pinterest no contesto */ }
       for (const [i, p] of pins.entries()) {
         const f = path.join(dp, `${String(b.tema || 'tema').toLowerCase().replace(/[^a-z0-9áéíóúñ]+/gi, '-').slice(0, 24)}-${k}${i}.jpg`);
         try { const x = await fetch(p.url, { signal: AbortSignal.timeout(20000) }); if (!x.ok) continue; const dato = Buffer.from(await x.arrayBuffer()), hu = crypto.createHash('md5').update(dato).digest('hex'); if (bajadas.has(hu)) continue; bajadas.add(hu); fs.writeFileSync(f, dato); } catch { continue; }
@@ -417,15 +527,20 @@ Responde SOLO con JSON válido, sin texto antes ni después: {"titulo":"","image
     } catch { return json(res, { error: (r.err || r.sal || 'Claude no respondió').trim().slice(-300) }, 500); }
   }
   if (que === 'apoyos' && req.method === 'POST') { // elige del banco los apoyos que encajan con lo que la persona dice
-    const pal = (leer(path.join(d, 'words.json'), {}).palabras || []), cat = catalogo();
+    const pal = (leer(path.join(d, 'words.json'), {}).palabras || []);
     if (pal.length < 5) return json(res, { error: 'este reel no tiene palabras transcritas' }, 400);
-    if (!cat.length) return json(res, { error: 'todavía no conozco tus fotos ni tus clips: señala tus carpetas en Asistente de rodaje → Tus fotos y videos' }, 400);
-    const dur = pal[pal.length - 1].t1, cuantos = Math.min(10, Math.max(2, Math.round(dur / 11)));
+    if (!catalogo().length) return json(res, { error: 'todavía no conozco tus fotos ni tus clips: señala tus carpetas en Asistente de rodaje → Tus fotos y videos' }, 400);
+    const porVer = () => { const V = Object.values(indice()).filter((e) => e.propio && !e.visto && sirve(e)).length; return V > 0 && V <= 150; };
+    if (porVer()) { EST.error = ''; mirar(); for (let i = 0; i < 75 && porVer() && !EST.error; i++) await new Promise((s) => setTimeout(s, 2000)); } // primero se miran las tomas del banco que falten
+    const cat = catalogo();
+    const dur = pal[pal.length - 1].t1, denso = leer(path.join(d, 'plan.json'), {}).densidad !== 'suave';
+    const cuantos = denso ? Math.min(32, Math.max(4, Math.round(dur / 3.6))) : Math.min(10, Math.max(2, Math.round(dur / 11)));
+    const propios = cat.filter((e) => e.propio && e.tipo === 'clip').length, clips = cat.filter((e) => e.tipo === 'clip').length;
     const dicho = pal.map((w, i) => `${i}:${w.w}` + (i % 8 === 0 ? `[${w.t0.toFixed(1)}s]` : '')).join(' ');
     const porTema = {};
     for (const e of cat) (porTema[e.cat || 'sin clasificar'] ??= []).push(e);
     const banco = Object.entries(porTema).map(([t, L]) => { // de cada tema se ofrecen hasta 24, al azar, para que no pese
-      const m = L.map((e) => [Math.random(), e]).sort((a, b) => a[0] - b[0]).slice(0, 24).map(([, e]) => `${e.n}${e.tipo === 'clip' ? ' [clip]' : ''}${e.desc ? ' — ' + e.desc : ''}`);
+      const m = L.map((e) => [Math.random(), e]).sort((a, b) => a[0] - b[0]).filter(([, e], i, A) => !e.propio || A.slice(0, i).filter(([, x]) => x.propio).length < 6).slice(0, 30).map(([, e]) => `${e.n}${e.tipo === 'clip' ? ' [clip]' : ''}${e.desc ? ' — ' + e.desc : ''}`);
       return `## ${t}\n${m.join('\n')}`;
     }).join('\n\n');
     const pedido = `Eres el editor de un reel vertical de alguien hablando a cámara. Elige del banco las tomas de apoyo que ilustran lo que dice.
@@ -443,31 +558,43 @@ ${banco}
 Cómo se edita este formato:
 - Las FOTOS van en FILAS de 2 o 3 sobre la cabeza de la persona: cada foto entra cuando nombra esa cosa (o avanza la idea), una tras otra, y al final se van las tres juntas. Las fotos de una misma fila llevan el mismo número en "grupo" y deben combinar entre sí (mismo tema o estética). Entre una foto y la siguiente de la fila deja de 0.5 a 2 segundos.
 - Los CLIPS van solos, a pantalla completa ("completo"), mientras sigue la voz.
-- Elige alrededor de ${cuantos} momentos (filas o clips), repartidos por el video. Solo donde lo que dice se puede mostrar; si nada del banco encaja con un momento, déjalo sin apoyo.
+${denso ? `- Este formato casi nunca deja la cara sola: elige alrededor de ${cuantos} momentos (filas o clips), uno detrás de otro por todo el video. Cada idea, cosa o acción que nombra lleva su fila. Si para un momento no hay nada exacto, usa lo que mejor represente la idea.
+- Cada fila lleva 3 fotos (2 si no hay una tercera que combine): la primera entra cuando nombra la idea y las otras la acompañan mientras la desarrolla. Una foto sola se ve pobre: úsala solo como excepción, máximo en 1 de cada 5 filas.${clips ? `
+- Más o menos 1 de cada 4 momentos es un CLIP${propios ? ', y primero los que dicen TUYO: son tomas de la propia persona y valen más que cualquier foto de Pinterest. Úsalos cuando habla de lo que hace (entrenar, caminar, comer, su familia), pero solo si lo que dice su descripción encaja con ese momento: un clip que muestra otra cosa confunde' : ''}. No pongas dos clips seguidos.` : ''}` : `- Elige alrededor de ${cuantos} momentos (filas o clips), repartidos por el video. Solo donde lo que dice se puede mostrar; si nada del banco encaja con un momento, déjalo sin apoyo.`}
 - Ninguno antes del segundo 3.6: ahí va el hook.
 - "de": índice de la palabra donde empieza a decir eso.
-- "seg": cuánto dura el momento completo (la fila entera desde su primera foto, o el clip), entre 3 y 6 segundos según lo que dura esa idea. Deja al menos 2 segundos libres entre un momento y el siguiente.
+- "seg": cuánto dura el momento completo (la fila entera desde su primera foto, o el clip), ${denso ? 'entre 2 y 4 segundos: lo que dura esa idea. El siguiente momento puede empezar apenas termina este' : 'entre 3 y 6 segundos según lo que dura esa idea. Deja al menos 2 segundos libres entre un momento y el siguiente'}.
 - "archivo": el nombre exacto, tal como está en el banco. No repitas ninguno.
 Responde SOLO con JSON válido, sin texto antes ni después: [{"de":0,"archivo":"","modo":"fila","grupo":1,"seg":4}]`;
-    const r = await preguntar(pedido);
+    const r = await preguntar(pedido, [], 540000); // es la pregunta mas larga del editor: en videos de mas de un minuto pasa de 4 minutos
     if (r.falta) return json(res, { error: r.falta }, 500);
     try {
       const nombres = new Map(cat.map((e) => [e.n, e])), usados = new Set(), apoyos = [], G = new Map();
       const L = JSON.parse(r.sal.slice(r.sal.indexOf('['), r.sal.lastIndexOf(']') + 1)).filter((a) => Number.isInteger(a.de) && a.de >= 0 && a.de < pal.length && nombres.has(a.archivo)).sort((a, b) => a.de - b.de);
       L.forEach((a, i) => { const k = nombres.get(a.archivo).tipo === 'clip' ? 'c' + i : 'g' + (a.grupo ?? 'x' + i); if (!G.has(k)) G.set(k, []); G.get(k).push(a); });
-      let libre = 3.6;
+      let libre = 3.6; const momentos = [];
       for (const [k, M] of [...G].sort((a, b) => a[1][0].de - b[1][0].de)) {
-        const t0 = pal[M[0].de].t0; if (t0 < libre || t0 > dur - 2.5) continue;
+        const t0 = pal[M[0].de].t0; if (t0 > dur - 2.5) continue;
+        if (t0 < libre) { // se pisa con el anterior: en el formato denso el anterior se acorta para que entre este
+          const ant = momentos[momentos.length - 1];
+          if (!denso || !ant || t0 < 3.6 || t0 - ant.ult < 1.1) continue;
+          ant.total = t0 - ant.t0 - 0.1;
+        }
         const miembros = []; let ult = t0;
         for (const a of M) { // hasta 3 fotos, cada una un poco despues de la anterior
-          const t = pal[a.de].t0; if (usados.has(a.archivo) || miembros.length >= 3 || (miembros.length && (t - ult < 0.35 || t - t0 > 4.5))) continue;
+          const t = pal[a.de].t0; if (usados.has(a.archivo) || miembros.length >= 3 || (miembros.length && (t - ult < (denso ? 0.25 : 0.35) || t - t0 > 4.5))) continue;
           miembros.push(a); usados.add(a.archivo); ult = t;
         }
         if (!miembros.length) continue;
-        const total = Math.min(6, Math.max(3, Number(M[0].seg) || 4, ult - t0 + 1.6), dur - t0), clip = k[0] === 'c';
-        for (const a of miembros) apoyos.push({ de: a.de, archivo: a.archivo, modo: clip ? 'completo' : 'fila', seg: Math.round((t0 + total - pal[a.de].t0) * 10) / 10 });
-        libre = t0 + total + 1.5;
+        const clip = k[0] === 'c'; let total = denso ? Math.min(clip ? 3.5 : 5, Math.max(clip ? 1.8 : 2.2, Number(M[0].seg) || 3, ult - t0 + 1.1), dur - t0) : Math.min(6, Math.max(3, Number(M[0].seg) || 4, ult - t0 + 1.6), dur - t0);
+        momentos.push({ t0, total, ult, clip, miembros });
+        libre = t0 + total + (denso ? 0.15 : 1.5);
       }
+      momentos.forEach((m, i) => { // en el formato denso la cara no queda sola: cada momento aguanta hasta que entra el siguiente, si falta poco
+        const sig = momentos[i + 1]?.t0 ?? dur, hueco = sig - 0.1 - (m.t0 + m.total);
+        if (denso && hueco > 0 && hueco <= 2.5) m.total = Math.min(m.total + hueco, m.clip ? 4.5 : 6.5);
+        for (const a of m.miembros) apoyos.push({ de: a.de, archivo: a.archivo, modo: m.clip ? 'completo' : 'fila', seg: Math.round((m.t0 + m.total - pal[a.de].t0) * 10) / 10 });
+      });
       return json(res, { apoyos });
     } catch { return json(res, { error: (r.err || r.sal || 'Claude no respondió').trim().slice(-300) }, 500); }
   }
@@ -512,7 +639,7 @@ Propón 3 variantes del hook de TEXTO que va escrito arriba del video. Reglas:
 - 2 líneas cortas y, si suma, una tercera línea pequeña entre paréntesis con el marco de tiempo o la condición (si no suma, cadena vacía).
 - De 6 a 14 palabras en total. Los números van en cifra.
 - No prometas nada que el video no cumpla: sale de lo que la persona dijo. En su idioma.
-- "porque": una frase corta que diga qué principio de la clase usa.
+- "porque": una frase corta, en palabras sencillas y sin términos de la clase ni nombres de estilos, que le diga a la persona por qué ese hook engancha (por ejemplo: "Promete algo concreto y deja con ganas de saber cuáles son las tres cosas").
 ${bancoTxt ? '- Cada variante lleva además "fotos": 2 o 3 nombres de archivo de este banco de imágenes, que van detrás del texto. Tienen que mostrar de qué va el video y combinar entre sí (mismo tema o estética); usa fotos distintas en cada variante. Si nada del banco encaja, deja la lista vacía.\n<banco>\n' + bancoTxt + '\n</banco>\n' : ''}${conLista ? '- Además "puntos": el título de cada punto de la lista que la persona enumera, máximo 6 palabras, numerado ("1. Título"), con "de" = índice de la palabra donde empieza a decirlo.\n' : ''}
 Responde SOLO con JSON válido, sin texto antes ni después y sin bloque de código:
 {"variantes":[{"lineas":["","",""],"porque":""},{"lineas":["","",""],"porque":""},{"lineas":["","",""],"porque":""}],"recomendada":0${conLista ? ',"puntos":[{"de":0,"texto":"1. ..."}]' : ''}}`;

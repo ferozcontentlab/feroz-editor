@@ -504,6 +504,9 @@ def cmd_build(a):
     for f in ("words.json", "plan.json"):  # un build nuevo no hereda indices del anterior
         if os.path.exists(os.path.join(d, f)):
             os.replace(os.path.join(d, f), os.path.join(d, f.replace(".json", ".antes.json")))
+    if a.sin_corte:  # el editor repasa primero la propuesta (transcripcion y repeticiones) y despues corre recortar
+        print("propuesta lista, falta cortar")
+        return
     aplicar_corte(d)
     print("src.mp4, sbs.mp4, words.json y meta.json listos")
 
@@ -526,6 +529,7 @@ if __name__ == "__main__":
     b.add_argument("--ruido", type=float, default=-30, help="umbral de silencio en dB")
     b.add_argument("--aire", type=float, default=0.07, help="aire que se deja a cada lado del corte")
     b.add_argument("--modelo", default="small")
+    b.add_argument("--sin-corte", dest="sin_corte", action="store_true", help="deja la propuesta en corte.json y no corta todavia")
     r = sp.add_parser("recortar")
     r.add_argument("id")
     r.add_argument("--auto", action="store_true", help="vuelve a la propuesta automatica de corte")

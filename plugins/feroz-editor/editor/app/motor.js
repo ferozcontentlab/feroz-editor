@@ -261,9 +261,9 @@ export class Motor {
   fila(a) { // una foto de la fila de 2 o 3 que va sobre la cabeza
     const x = this.x, n = a.n, w = n >= 3 ? 297 : n === 2 ? 352 : 380, h = n >= 3 ? 345 : n === 2 ? 443 : 440, g = n >= 3 ? 28 : 60;
     const X = (W - (n * w + (n - 1) * g)) / 2 + a.k * (w + g), Y = cl(this.cab.top - h - 70, 190, 700);
-    const k = easeOut((this.t - a.t0) / 0.28) * cl((a.t1 - this.t) / 0.18), s = 0.94 + 0.06 * k;
+    const e = cl((this.t - a.t0) / 0.22), k = easeOut(e) * cl((a.t1 - this.t) / 0.12), s = (0.7 + 0.3 * easeOut(e) + 0.06 * Math.sin(Math.PI * e)) * (0.96 + 0.04 * cl((a.t1 - this.t) / 0.12)); // entra con un salto corto
     x.save(); x.globalAlpha = k; x.translate(X + w / 2, Y + h / 2); x.scale(s, s);
-    x.shadowColor = 'rgba(0,0,0,.4)'; x.shadowBlur = 24; x.shadowOffsetY = 6; x.fillStyle = '#111'; x.fillRect(-w / 2, -h / 2, w, h); x.shadowColor = 'transparent';
+    x.shadowColor = 'rgba(0,0,0,.4)'; x.shadowBlur = 24; x.shadowOffsetY = 6; x.fillStyle = '#111'; x.beginPath(); x.roundRect(-w / 2, -h / 2, w, h, 22); x.fill(); x.shadowColor = 'transparent'; x.clip(); // esquinas redondeadas
     if (a.m) this.cubreEn(a.m, -w / 2, -h / 2, w, h); else this.marcador(a.item.n, -w / 2, -h / 2, w, h);
     x.restore();
   }
