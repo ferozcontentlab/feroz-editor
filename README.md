@@ -9,7 +9,7 @@ Funciona en **Mac** y **Windows**. No funciona en celulares (Android o iPhone): 
 Necesitas [Claude Code](https://claude.com/claude-code) (app de escritorio, pestaña Code, o la terminal).
 
 ```
-/plugin marketplace add cagencyinc-boop/feroz-editor
+/plugin marketplace add ferozcontentlab/feroz-editor
 /plugin install feroz-editor@feroz-content-lab-editor
 ```
 
