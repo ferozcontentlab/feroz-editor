@@ -223,8 +223,9 @@ const correr = (cmd, args) => new Promise((ok) => { const p = spawn(cmd, args); 
 const tieneAudio = (f) => spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', f], { encoding: 'utf8' }).stdout.includes('audio');
 
 const dentroDe = (base, archivo) => { const rel = path.relative(base, archivo); return rel !== '' && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel); }; // dentro de la carpeta, no al lado
-function estatico(req, res, archivo) {
-  if (![RAIZ, DATOS].some((b) => dentroDe(b, archivo)) || !fs.existsSync(archivo) || fs.statSync(archivo).isDirectory()) { res.writeHead(404); return res.end('no existe'); }
+const APP = path.join(RAIZ, 'app');
+function estatico(req, res, archivo, base) { // base: la unica carpeta de donde puede salir este archivo
+  if (!dentroDe(base, archivo) || !fs.existsSync(archivo) || fs.statSync(archivo).isDirectory()) { res.writeHead(404); return res.end('no existe'); }
   const tam = fs.statSync(archivo).size;
   const tipo = MIME[path.extname(archivo).toLowerCase()] || 'application/octet-stream';
   const r = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
@@ -381,7 +382,7 @@ async function api(req, res, p, url) {
   if (que === 'mini') { // miniatura de un apoyo del indice
     const f = /^[0-9a-f]{10}$/.test(id || '') ? await miniDe(id) : null;
     if (!f) { res.writeHead(404); return res.end(); }
-    return estatico(req, res, f);
+    return estatico(req, res, f, path.join(INDICE, 'mini'));
   }
   if (que === 'banco') return json(res, catalogo()); // lo que el editor conoce de la persona (para proponer; no se muestra como galeria)
   if (que === 'indice') {
@@ -773,7 +774,8 @@ http.createServer(async (req, res) => {
     if (ajena(req)) { res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }); return res.end('prohibido'); }
     const url = new URL(req.url, 'http://x'), p = decodeURIComponent(url.pathname);
     if (p.startsWith('/api/')) return await api(req, res, p, url);
-    if (p.startsWith('/proyectos/') || p.startsWith('/canciones/') || p.startsWith('/banco/') || p.startsWith('/fuentes/')) return estatico(req, res, path.join(DATOS, p));
-    estatico(req, res, path.join(RAIZ, 'app', p === '/' ? 'index.html' : p));
+    const carpeta = ['proyectos', 'canciones', 'banco', 'fuentes'].find((c) => p.startsWith(`/${c}/`)); // cada ruta, solo dentro de su carpeta
+    if (carpeta) return estatico(req, res, path.join(DATOS, p), path.join(DATOS, carpeta));
+    estatico(req, res, path.join(APP, p === '/' ? 'index.html' : p), APP); // la interfaz: solo editor/app, no el resto del programa
   } catch (e) { console.error(e); json(res, { error: String(e) }, 500); }
 }).listen(PUERTO, '127.0.0.1', () => { fs.mkdirSync(path.join(DATOS, 'proyectos'), { recursive: true }); fs.mkdirSync(CANCIONES, { recursive: true }); setTimeout(escanear, 3000); setInterval(escanear, 600000); console.log(`Feroz Editor en http://localhost:${PUERTO} (datos en ${DATOS})`); });

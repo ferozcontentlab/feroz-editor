@@ -184,6 +184,22 @@ test('no sirve archivos de una carpeta hermana con el mismo prefijo', async () =
   }
 });
 
+test('la interfaz solo sirve editor/app, no el resto del programa', async () => {
+  for (const ruta of ['/..%2Fservidor.mjs', '/..%2Ftools%2Fingest.py', '/..%2Frequirements.txt', '/..%2F..%2F.claude-plugin%2Fplugin.json']) {
+    const r = await pedir(S.puerto, ruta);
+    assert.equal(r.status, 404, ruta);
+  }
+  for (const ruta of ['/', '/index.html', '/app.js', '/motor.js', '/feroz.css']) assert.equal((await pedir(S.puerto, ruta)).status, 200, ruta);
+});
+
+test('cada ruta de datos solo sirve su carpeta', async () => {
+  fs.writeFileSync(path.join(S.datos, 'claude.txt.prueba'), 'no');
+  for (const ruta of ['/proyectos/..%2Fclaude.txt.prueba', '/canciones/..%2Fclaude.txt.prueba', '/fuentes/..%2Fclaude.txt.prueba', '/banco/..%2Fclaude.txt.prueba']) {
+    const r = await pedir(S.puerto, ruta);
+    assert.equal(r.status, 404, ruta);
+  }
+});
+
 test('sigue sirviendo los archivos de dentro de la carpeta y la interfaz', async () => {
   fs.mkdirSync(path.join(S.datos, 'proyectos', 'visible'), { recursive: true });
   fs.writeFileSync(path.join(S.datos, 'proyectos', 'visible', 'nota.txt'), 'hola');
