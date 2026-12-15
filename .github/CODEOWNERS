@@ -9,4 +9,5 @@
 /plugins/feroz-editor/editor/requirements.txt @gabolondon
 /plugins/feroz-editor/skills/                 @gabolondon
 /plugins/feroz-editor/scripts/                @gabolondon
+/scripts/                                     @gabolondon
 /.github/                                     @gabolondon
