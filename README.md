@@ -46,6 +46,8 @@ El hook, la elección de apoyos y las palabras clave usan tu propio Claude (el c
 
 Todavía no: proyecto de CapCut, prueba de encuadre antes de grabar, carruseles.
 
+**Novedades de la 0.9.1:** el editor solo atiende a su propia página y a la terminal; otra web abierta en tu navegador ya no puede usarlo, leer tus videos ni cambiar el Claude que usa. La búsqueda en Pinterest viene apagada.
+
 ## Para desarrollar
 
 Todo el código está en [`plugins/feroz-editor/`](plugins/feroz-editor):
