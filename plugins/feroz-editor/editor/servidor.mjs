@@ -742,8 +742,23 @@ Responde SOLO con JSON válido, sin texto antes ni después y sin bloque de cód
   json(res, { error: 'ruta' }, 404);
 }
 
+// ---------- solo la propia pagina y la terminal ----------
+// El servidor solo escucha en este computador, pero el navegador de la persona tambien visita otras webs. Ninguna de ellas
+// puede hablarle al editor: ni leer (DNS rebinding, por eso se revisa Host) ni mandar ordenes (por eso Origin y Sec-Fetch-Site).
+const HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'].map((h) => `${h}:${PUERTO}`));
+const ORIGENES = new Set(['localhost', '127.0.0.1', '[::1]'].map((h) => `http://${h}:${PUERTO}`));
+function ajena(req) { // devuelve por que se rechaza la peticion, o '' si viene de la propia pagina o de la terminal
+  if (!HOSTS.has(String(req.headers.host || '').toLowerCase())) return 'host';
+  const sitio = req.headers['sec-fetch-site'];
+  if (sitio !== undefined && sitio !== 'same-origin' && sitio !== 'none') return 'sitio';
+  const origen = req.headers.origin; // sin Origin: la terminal (la skill de instalar llama asi a la API)
+  if (!['GET', 'HEAD'].includes(req.method) && origen !== undefined && !ORIGENES.has(origen)) return 'origen';
+  return '';
+}
+
 http.createServer(async (req, res) => {
   try {
+    if (ajena(req)) { res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }); return res.end('prohibido'); }
     const url = new URL(req.url, 'http://x'), p = decodeURIComponent(url.pathname);
     if (p.startsWith('/api/')) return await api(req, res, p, url);
     if (p.startsWith('/proyectos/') || p.startsWith('/canciones/') || p.startsWith('/banco/') || p.startsWith('/fuentes/')) return estatico(req, res, path.join(DATOS, p));

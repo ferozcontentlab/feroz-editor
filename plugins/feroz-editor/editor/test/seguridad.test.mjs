@@ -1,0 +1,133 @@
+// Pruebas de seguridad del servidor local. Sin dependencias: node --test
+// Cada grupo arranca servidor.mjs en un puerto libre, con una carpeta de datos temporal
+// y sin ningun Claude a mano (FEROZ_CLAUDE=/no/existe, HOME temporal y sin terminal), asi nunca se llama a Claude de verdad.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const SERVIDOR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'servidor.mjs');
+
+const puertoLibre = () => new Promise((ok, mal) => {
+  const s = net.createServer(); s.on('error', mal);
+  s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); });
+});
+
+// arranca el servidor; antes() deja la carpeta de datos lista (por ejemplo con un claude.txt)
+async function arrancar({ antes, entorno = {} } = {}) {
+  const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'feroz-seguridad-'));
+  const datos = path.join(raiz, 'datos'), casa = path.join(raiz, 'casa');
+  fs.mkdirSync(datos); fs.mkdirSync(casa);
+  antes?.({ raiz, datos });
+  const puerto = await puertoLibre();
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDE_?CODE|^FEROZ_/.test(k)));
+  Object.assign(env, { PORT: String(puerto), FEROZ_DATOS: datos, FEROZ_CLAUDE: '/no/existe', HOME: casa, USERPROFILE: casa, SHELL: '/usr/bin/false', ...entorno });
+  const hijo = spawn(process.execPath, [SERVIDOR], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  let log = '';
+  await new Promise((ok, mal) => {
+    const t = setTimeout(() => mal(new Error('el servidor no arrancó:\n' + log)), 15000);
+    hijo.stdout.on('data', (c) => { log += c; if (log.includes('Feroz Editor en')) { clearTimeout(t); ok(); } });
+    hijo.stderr.on('data', (c) => (log += c));
+    hijo.on('exit', (cod) => { clearTimeout(t); mal(new Error(`el servidor salió (${cod}):\n${log}`)); });
+  });
+  const parar = () => new Promise((ok) => { hijo.removeAllListeners('exit'); hijo.on('exit', () => ok()); hijo.kill(); });
+  return { puerto, raiz, datos, parar };
+}
+
+// pide algo al servidor tal cual, sin que el cliente arregle la ruta ni las cabeceras
+function pedir(puerto, ruta, { method = 'GET', headers = {}, body } = {}) {
+  return new Promise((ok, mal) => {
+    const r = http.request({ host: '127.0.0.1', port: puerto, path: ruta, method, headers: { host: `localhost:${puerto}`, ...headers } }, (res) => {
+      const b = []; res.on('data', (c) => b.push(c)); res.on('end', () => ok({ status: res.statusCode, texto: Buffer.concat(b).toString('utf8') }));
+    });
+    r.on('error', mal); r.end(body);
+  });
+}
+const leerTxt = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
+
+let S;
+before(async () => { S = await arrancar(); });
+after(async () => { await S.parar(); fs.rmSync(S.raiz, { recursive: true, force: true }); });
+
+// ---------- los tres fallos que se confirmaron ----------
+test('fallo 1: un POST text/plain desde otra web no puede cambiar el Claude que se ejecuta', async () => {
+  const f = path.join(S.datos, 'claude.txt'), antes = leerTxt(f);
+  const r = await pedir(S.puerto, '/api/claude', { method: 'POST', headers: { 'content-type': 'text/plain', origin: 'https://pagina-maliciosa.example' }, body: JSON.stringify({ ruta: '/usr/bin/true' }) });
+  assert.equal(r.status, 403);
+  assert.equal(leerTxt(f), antes);
+});
+
+test('fallo 2: con Host ajeno (DNS rebinding) responde 403', async () => {
+  for (const ruta of ['/', '/api/proyectos', '/api/banco', '/api/broll']) {
+    const r = await pedir(S.puerto, ruta, { headers: { host: `atacante.example:${S.puerto}` } });
+    assert.equal(r.status, 403, ruta);
+  }
+});
+
+test('fallo 3: un POST desde otra web no puede apuntar el índice a otra carpeta', async () => {
+  const carpeta = fs.mkdtempSync(path.join(S.raiz, 'ajena-'));
+  const r = await pedir(S.puerto, '/api/indice', { method: 'POST', headers: { 'content-type': 'text/plain', origin: 'https://pagina-maliciosa.example' }, body: JSON.stringify({ carpetas: [carpeta] }) });
+  assert.equal(r.status, 403);
+  assert.equal(fs.existsSync(path.join(S.datos, 'indice', 'carpetas.json')), false);
+});
+
+// ---------- Host ----------
+test('Host permitido: localhost, 127.0.0.1 y [::1] con el puerto', async () => {
+  for (const h of [`localhost:${S.puerto}`, `127.0.0.1:${S.puerto}`, `[::1]:${S.puerto}`, `LOCALHOST:${S.puerto}`]) {
+    const r = await pedir(S.puerto, '/api/proyectos', { headers: { host: h } });
+    assert.equal(r.status, 200, h);
+  }
+});
+
+test('Host con otro puerto o sin puerto responde 403', async () => {
+  for (const h of ['localhost', `localhost:${S.puerto + 1}`, `127.0.0.1.nip.io:${S.puerto}`, `localhost.atacante.example:${S.puerto}`]) {
+    const r = await pedir(S.puerto, '/api/proyectos', { headers: { host: h } });
+    assert.equal(r.status, 403, h);
+  }
+});
+
+// ---------- Sec-Fetch-Site ----------
+test('Sec-Fetch-Site cross-site o same-site responde 403, también en GET', async () => {
+  for (const sfs of ['cross-site', 'same-site']) {
+    for (const ruta of ['/api/claude?probar=1', '/api/broll', '/api/proyecto/prueba', '/']) {
+      const r = await pedir(S.puerto, ruta, { headers: { 'sec-fetch-site': sfs } });
+      assert.equal(r.status, 403, `${sfs} ${ruta}`);
+    }
+  }
+});
+
+test('Sec-Fetch-Site same-origin o none deja pasar', async () => {
+  for (const sfs of ['same-origin', 'none']) {
+    const r = await pedir(S.puerto, '/api/proyectos', { headers: { 'sec-fetch-site': sfs } });
+    assert.equal(r.status, 200, sfs);
+  }
+});
+
+// ---------- Origin ----------
+test('POST con Origin ajeno o null responde 403', async () => {
+  for (const o of ['https://pagina-maliciosa.example', 'null', `http://localhost:${S.puerto + 1}`, `https://localhost:${S.puerto}`, `http://atacante.example:${S.puerto}`]) {
+    const r = await pedir(S.puerto, '/api/nuevo/ajeno', { method: 'POST', headers: { origin: o } });
+    assert.equal(r.status, 403, o);
+  }
+  assert.equal(fs.existsSync(path.join(S.datos, 'proyectos', 'ajeno')), false);
+});
+
+test('POST desde la propia página (same-origin) funciona', async () => {
+  for (const [n, o] of [['propio1', `http://localhost:${S.puerto}`], ['propio2', `http://127.0.0.1:${S.puerto}`]]) {
+    const r = await pedir(S.puerto, '/api/nuevo/' + n, { method: 'POST', headers: { origin: o, 'sec-fetch-site': 'same-origin' } });
+    assert.equal(r.status, 200, o);
+    assert.ok(fs.existsSync(path.join(S.datos, 'proyectos', n, 'plan.json')));
+  }
+});
+
+test('POST sin Origin (la terminal, la skill de instalar) funciona', async () => {
+  const r = await pedir(S.puerto, '/api/nuevo/terminal', { method: 'POST' });
+  assert.equal(r.status, 200);
+  assert.ok(fs.existsSync(path.join(S.datos, 'proyectos', 'terminal', 'plan.json')));
+});
+
