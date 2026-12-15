@@ -32,7 +32,7 @@ Funciona en **Mac** y en **Windows**, dentro de Claude Code (app de escritorio, 
 - **Corte automático** de pausas, muletillas y tomas repetidas, que puedes corregir palabra por palabra.
 - **Línea de tiempo** con la onda del audio: mueves textos, imágenes y B-roll, y cortas silencios marcándolos.
 - **Hook automático** con la clase Psicología del Hook: tres propuestas y la recomendada puesta.
-- **Apoyos sin banco que administrar:** señalas tus carpetas una vez (Asistente de rodaje → Tus fotos y videos); el editor anota qué hay sin copiar nada, busca en Pinterest lo que cada video necesita y propone.
+- **Apoyos sin banco que administrar:** señalas tus carpetas una vez (Asistente de rodaje → Tus fotos y videos); el editor anota qué hay sin copiar nada y propone lo que encaja con cada video. Pinterest viene apagado (se enciende con `FEROZ_PINTEREST=1`).
 - **Canción** bajita con la voz nivelada, y **revisión final** del MP4.
 
 Tus videos se quedan en tu computador, en la carpeta `FerozEditor/proyectos`.

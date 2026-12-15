@@ -191,7 +191,9 @@ Responde SOLO con JSON válido, sin texto antes ni después: [{"i":0,"cat":"","d
   } finally { EST.mirando = false; }
 }
 const estadoIndice = () => { const C = catalogo(); return { carpetas: leer(F_CARP, []), fotos: C.filter((e) => e.tipo === 'foto').length, clips: C.filter((e) => e.tipo === 'clip').length, sinMirar: C.filter((e) => !e.cat).length, ...EST }; };
-// Pinterest: busca imagenes para un tema y devuelve las primeras, con su titulo
+// Pinterest: busca imagenes para un tema y devuelve las primeras, con su titulo.
+// Apagado salvo FEROZ_PINTEREST=1: sin el, /api/pinterest contesta vacio y no sale nada hacia Pinterest.
+const PINTEREST = ENTORNO.FEROZ_PINTEREST === '1';
 async function pinterest(q, cuantas = 6) {
   const data = { options: { query: q, scope: 'pins', page_size: 25 }, context: {} };
   const url = 'https://www.pinterest.com/resource/BaseSearchResource/get/?source_url=' + encodeURIComponent('/search/pins/?q=' + encodeURIComponent(q)) + '&data=' + encodeURIComponent(JSON.stringify(data));
@@ -473,6 +475,7 @@ async function api(req, res, p, url) {
     return json(res, { ok: 1 });
   }
   if (que === 'pinterest' && req.method === 'POST') { // busca en Pinterest imagenes para ESTE video y las deja en su carpeta y en el indice
+    if (!PINTEREST) return json(res, { busquedas: [], imagenes: 0, ya: 1, apagado: 1 }); // 'ya' evita que la interfaz vuelva a listar
     const pal = (leer(path.join(d, 'words.json'), {}).palabras || []), dp = path.join(d, 'pinterest'), hecho = path.join(dp, 'busquedas.json');
     if (fs.existsSync(hecho) && url.searchParams.get('otra') !== '1') return json(res, { ...leer(hecho, {}), ya: 1 });
     if (pal.length < 5) return json(res, { error: 'este reel no tiene palabras transcritas' }, 400);

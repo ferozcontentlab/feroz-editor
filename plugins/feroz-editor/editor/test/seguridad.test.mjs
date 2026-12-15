@@ -193,3 +193,12 @@ test('sigue sirviendo los archivos de dentro de la carpeta y la interfaz', async
   assert.match(r.texto, /<html/i);
   assert.equal((await pedir(S.puerto, '/app.js')).status, 200);
 });
+
+// ---------- Pinterest ----------
+test('Pinterest está apagado por defecto: /api/pinterest contesta vacío sin buscar', async () => {
+  const r = await pedir(S.puerto, '/api/pinterest/propio1', { method: 'POST' });
+  assert.equal(r.status, 200);
+  const j = JSON.parse(r.texto);
+  assert.deepEqual([j.imagenes, j.busquedas, j.ya, j.apagado], [0, [], 1, 1]);
+  assert.equal(fs.existsSync(path.join(S.datos, 'proyectos', 'propio1', 'pinterest')), false);
+});
