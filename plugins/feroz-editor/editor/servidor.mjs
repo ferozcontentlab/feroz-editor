@@ -29,9 +29,16 @@ const ENTORNO = process.env;
 // El Claude de la persona: el editor lo usa para proponer el hook, elegir apoyos y describir sus fotos.
 // Se busca donde lo deja cada forma de instalarlo (la sesion que abrio el editor, la terminal, la app de escritorio, npm) y se recuerda en claude.txt.
 const F_CLAUDE = path.join(DATOS, 'claude.txt');
+// Solo se acepta como Claude una ruta absoluta a un archivo llamado claude (claude.exe o claude.cmd en Windows),
+// o el que deja el instalador nativo en .../claude/versions/<version> (asi se llama CLAUDE_CODE_EXECPATH).
+const esClaude = (ruta) => {
+  if (typeof ruta !== 'string' || !ruta || !path.isAbsolute(ruta)) return false;
+  if (!/^claude(\.exe|\.cmd)?$/i.test(path.basename(ruta)) && !/[\\/]claude[\\/]versions[\\/]\d+\.\d+\.\d+(\.exe)?$/i.test(ruta)) return false;
+  try { return fs.statSync(ruta).isFile(); } catch { return false; }
+};
 function buscaClaude() {
   const casa = os.homedir(), win = process.platform === 'win32', E = ENTORNO;
-  const guardado = (() => { try { return fs.readFileSync(F_CLAUDE, 'utf8').trim(); } catch { return ''; } })();
+  const guardado = (() => { try { const r = fs.readFileSync(F_CLAUDE, 'utf8').trim(); return esClaude(r) ? r : ''; } catch { return ''; } })(); // un claude.txt que apunta a otra cosa se ignora
   const fijos = [E.FEROZ_CLAUDE, E.CLAUDE_CODE_EXECPATH, guardado, path.join(casa, '.local', 'bin', win ? 'claude.exe' : 'claude'), path.join(casa, '.claude', 'local', 'claude'),
     '/opt/homebrew/bin/claude', '/usr/local/bin/claude', path.join(casa, '.npm-global', 'bin', 'claude'), path.join(casa, '.bun', 'bin', 'claude')];
   let f = fijos.find((x) => x && fs.existsSync(x));
@@ -354,6 +361,7 @@ async function api(req, res, p, url) {
     if (req.method === 'POST') {
       const ruta = String(JSON.parse((await cuerpo(req)).toString('utf8') || '{}').ruta || '').trim().replace(/^"|"$/g, '');
       if (!ruta || !fs.existsSync(ruta)) return json(res, { error: 'no existe ese archivo' }, 400);
+      if (!esClaude(ruta)) return json(res, { error: 'ese archivo no es el programa claude' }, 400);
       fs.mkdirSync(DATOS, { recursive: true }); fs.writeFileSync(F_CLAUDE, ruta); CLAUDE = { cmd: ruta, shell: false, hay: true };
     }
     if (!CLAUDE.hay) CLAUDE = buscaClaude();

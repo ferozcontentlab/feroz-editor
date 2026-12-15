@@ -131,3 +131,45 @@ test('POST sin Origin (la terminal, la skill de instalar) funciona', async () =>
   assert.ok(fs.existsSync(path.join(S.datos, 'proyectos', 'terminal', 'plan.json')));
 });
 
+// ---------- /api/claude ----------
+test('/api/claude rechaza un programa que no es claude y no toca claude.txt', async () => {
+  const f = path.join(S.datos, 'claude.txt'), antes = leerTxt(f);
+  const dirClaude = path.join(S.raiz, 'claude'); fs.mkdirSync(dirClaude, { recursive: true });
+  for (const ruta of ['/usr/bin/true', 'claude', './claude', dirClaude, path.join(S.raiz, 'no-existe', 'claude')]) {
+    const r = await pedir(S.puerto, '/api/claude', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ruta }) });
+    assert.equal(r.status, 400, ruta);
+    assert.equal(leerTxt(f), antes, ruta);
+  }
+});
+
+test('/api/claude acepta una ruta absoluta a un archivo llamado claude', { skip: process.platform === 'win32' }, async () => {
+  // un "claude" de mentira que solo contesta LISTO: nunca se llama al Claude de verdad
+  const bin = path.join(S.raiz, 'bin'), falso = path.join(bin, 'claude');
+  fs.mkdirSync(bin, { recursive: true });
+  fs.writeFileSync(falso, '#!/bin/sh\ncat >/dev/null\necho LISTO\n'); fs.chmodSync(falso, 0o755);
+  const r = await pedir(S.puerto, '/api/claude', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ruta: falso }) });
+  assert.equal(r.status, 200);
+  const j = JSON.parse(r.texto);
+  assert.equal(j.ruta, falso);
+  assert.equal(j.responde, true);
+  assert.equal(leerTxt(path.join(S.datos, 'claude.txt')), falso);
+});
+
+test('/api/claude acepta el claude del instalador nativo (.../claude/versions/<versión>)', { skip: process.platform === 'win32' }, async () => {
+  const dir = path.join(S.raiz, 'share', 'claude', 'versions'), falso = path.join(dir, '9.9.9');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(falso, '#!/bin/sh\ncat >/dev/null\necho LISTO\n'); fs.chmodSync(falso, 0o755);
+  const r = await pedir(S.puerto, '/api/claude', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ruta: falso }) });
+  assert.equal(r.status, 200);
+  assert.equal(JSON.parse(r.texto).ruta, falso);
+});
+
+test('un claude.txt que apunta a otro programa se ignora al arrancar', async () => {
+  const T = await arrancar({ antes: ({ datos }) => fs.writeFileSync(path.join(datos, 'claude.txt'), '/usr/bin/true') });
+  try {
+    const r = await pedir(T.puerto, '/api/claude');
+    assert.equal(r.status, 200);
+    assert.notEqual(JSON.parse(r.texto).ruta, '/usr/bin/true');
+  } finally { await T.parar(); fs.rmSync(T.raiz, { recursive: true, force: true }); }
+});
+
