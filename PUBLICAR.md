@@ -12,7 +12,7 @@ Las personas instalan el editor desde el marketplace de este repo (`.claude-plug
 }
 ```
 
-Claude Code instala exactamente ese commit. Lo que se fusione en `main` después no llega a nadie hasta que se publique otra versión, y publicar es cambiar ese `sha` en un PR que aprueba Gabriel (CODEOWNERS de `/.claude-plugin/`).
+Claude Code instala exactamente ese commit. Lo que se fusione en `main` después no llega a nadie hasta que se publique otra versión, y publicar es cambiar ese `sha` en un PR que aprueba Gabriel (`.github/CODEOWNERS`).
 
 > Hasta la primera publicación fijada, el marketplace sigue con `"source": "./plugins/feroz-editor"`: cada cambio en `main` llega directo a quien actualice.
 
@@ -40,7 +40,7 @@ Para volver atrás: un PR que deje el `sha` anterior (y su versión) en `marketp
 Este repo no los cambia; sin ellos, CODEOWNERS solo pide revisión y no la exige.
 
 - Regla de protección para `main`: exigir PR, exigir **review from Code Owners**, exigir que pase el check `Revisar` y no permitir push directo (ni forzado).
-- Que solo Gabriel pueda aprobar cambios en lo que marca `.github/CODEOWNERS`.
+- `.github/CODEOWNERS` está cerrado por defecto: todo necesita la aprobación de Gabriel salvo lo que queda libre para Alejo (la interfaz `plugins/feroz-editor/editor/app/`, `plugins/feroz-editor/conocimiento/`, `docs/`, `README.md`, `INSTALAR.md` y `plugins/feroz-editor/README.md`). Una ruta nueva queda cerrada hasta que se libere a propósito en ese archivo.
 
 ## Pendientes
 

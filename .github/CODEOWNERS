@@ -1,13 +1,22 @@
-# Las partes delicadas del editor necesitan la aprobación de Gabriel.
-# La interfaz (plugins/feroz-editor/editor/app/), los textos, conocimiento/ y docs/ quedan libres.
+# Por defecto cerrado: todo el repo necesita la aprobación de Gabriel, también lo que se agregue
+# después en una ruta nueva (hooks/, .mcp.json, agents/, commands/, otro .mjs del editor…),
+# porque algo de eso puede ejecutar código dentro de Claude Code.
+#
+# Lo que queda libre para Alejo va DESPUÉS y sin dueño. En CODEOWNERS gana el último patrón que
+# coincide ("the last matching pattern takes the most precedence"), y un patrón sin dueños deja esos
+# archivos sin code owner: la documentación de GitHub lo muestra con `/apps/ @octocat` seguido de
+# `/apps/github` ("Without an owner, changes to apps/github can be made with the approval of any user
+# who has write access"). Por eso estas líneas anulan el `*` solo para sus rutas.
+# No uses `!` para excluir: GitHub no lo soporta.
+#
 # Para que esto obligue de verdad, main necesita la regla "Require review from Code Owners".
 
-/.claude-plugin/                              @gabolondon
-/plugins/feroz-editor/.claude-plugin/         @gabolondon
-/plugins/feroz-editor/editor/servidor.mjs     @gabolondon
-/plugins/feroz-editor/editor/tools/           @gabolondon
-/plugins/feroz-editor/editor/requirements.txt @gabolondon
-/plugins/feroz-editor/skills/                 @gabolondon
-/plugins/feroz-editor/scripts/                @gabolondon
-/scripts/                                     @gabolondon
-/.github/                                     @gabolondon
+*                                  @gabolondon
+
+# Libre para Alejo (sin dueño):
+/plugins/feroz-editor/editor/app/
+/plugins/feroz-editor/conocimiento/
+/docs/
+/README.md
+/INSTALAR.md
+/plugins/feroz-editor/README.md
