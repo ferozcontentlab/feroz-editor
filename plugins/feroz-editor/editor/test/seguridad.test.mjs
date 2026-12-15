@@ -173,3 +173,23 @@ test('un claude.txt que apunta a otro programa se ignora al arrancar', async () 
   } finally { await T.parar(); fs.rmSync(T.raiz, { recursive: true, force: true }); }
 });
 
+// ---------- archivos estaticos ----------
+test('no sirve archivos de una carpeta hermana con el mismo prefijo', async () => {
+  const hermana = S.datos + 'X'; fs.mkdirSync(hermana, { recursive: true });
+  fs.writeFileSync(path.join(hermana, 'secreto.txt'), 'secreto');
+  for (const ruta of ['/proyectos/..%2F..%2FdatosX%2Fsecreto.txt', '/canciones/..%2F..%2FdatosX%2Fsecreto.txt', '/proyectos/..%2F..%2Fdatos%2F..%2FdatosX%2Fsecreto.txt']) {
+    const r = await pedir(S.puerto, ruta);
+    assert.equal(r.status, 404, ruta);
+    assert.ok(!r.texto.includes('secreto'), ruta);
+  }
+});
+
+test('sigue sirviendo los archivos de dentro de la carpeta y la interfaz', async () => {
+  fs.mkdirSync(path.join(S.datos, 'proyectos', 'visible'), { recursive: true });
+  fs.writeFileSync(path.join(S.datos, 'proyectos', 'visible', 'nota.txt'), 'hola');
+  assert.equal((await pedir(S.puerto, '/proyectos/visible/nota.txt')).texto, 'hola');
+  const r = await pedir(S.puerto, '/');
+  assert.equal(r.status, 200);
+  assert.match(r.texto, /<html/i);
+  assert.equal((await pedir(S.puerto, '/app.js')).status, 200);
+});

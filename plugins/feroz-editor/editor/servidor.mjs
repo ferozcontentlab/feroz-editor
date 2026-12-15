@@ -220,8 +220,9 @@ const python = (args) => spawn(PY, ['-u', path.join(RAIZ, 'tools', 'ingest.py'),
 const correr = (cmd, args) => new Promise((ok) => { const p = spawn(cmd, args); let s = ''; p.stderr.on('data', (c) => (s += c)); p.on('error', (e) => ok({ cod: 1, sal: String(e) })); p.on('close', (cod) => ok({ cod, sal: s })); });
 const tieneAudio = (f) => spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', f], { encoding: 'utf8' }).stdout.includes('audio');
 
+const dentroDe = (base, archivo) => { const rel = path.relative(base, archivo); return rel !== '' && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel); }; // dentro de la carpeta, no al lado
 function estatico(req, res, archivo) {
-  if (![RAIZ, DATOS].some((b) => archivo.startsWith(b)) || !fs.existsSync(archivo) || fs.statSync(archivo).isDirectory()) { res.writeHead(404); return res.end('no existe'); }
+  if (![RAIZ, DATOS].some((b) => dentroDe(b, archivo)) || !fs.existsSync(archivo) || fs.statSync(archivo).isDirectory()) { res.writeHead(404); return res.end('no existe'); }
   const tam = fs.statSync(archivo).size;
   const tipo = MIME[path.extname(archivo).toLowerCase()] || 'application/octet-stream';
   const r = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
