@@ -1,0 +1,42 @@
+# Revisa cada cambio antes de que llegue a main: pruebas del servidor, que ingest.py compile
+# y que los manifiestos del plugin y del marketplace sean válidos.
+name: Revisar
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Las acciones van fijadas a un commit (v7), no a una etiqueta que se pueda mover.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 20
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.12'
+
+      - name: Pruebas (node --test)
+        run: node --test
+
+      - name: ingest.py compila
+        run: python -m py_compile plugins/feroz-editor/editor/tools/ingest.py
+
+      # No necesita sesión de Claude. La versión va fija para que la revisión no cambie sola.
+      - name: Valida el marketplace
+        run: npx -y @anthropic-ai/claude-code@2.1.347 plugin validate .
+
+      - name: Valida el plugin
+        run: npx -y @anthropic-ai/claude-code@2.1.347 plugin validate plugins/feroz-editor
