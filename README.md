@@ -35,16 +35,18 @@ Si prefieres bajarlo como ZIP, sigue [INSTALAR.md](INSTALAR.md).
 - **«Que el editor lo edite solo»:** un botón arma el reel según el formato; después corriges lo que quieras.
 - **Corte automático** de pausas, muletillas y tomas repetidas; se corrige palabra por palabra o marcando silencios sobre la onda del audio.
 - **Hook** propuesto con la clase Psicología del Hook: un pop-up muestra las variantes ya dibujadas sobre tu video (con y sin imágenes). Fuentes, colores y espaciado a elección; puedes subir tus propias fuentes.
-- **Apoyos sin banco que administrar:** señalas tus carpetas una vez (Asistente de rodaje → Tus fotos y videos). El editor anota qué hay en cada archivo sin copiarlo, busca en Pinterest lo que cada video necesita y propone.
+- **Apoyos sin banco que administrar:** señalas tus carpetas una vez (Asistente de rodaje → Tus fotos y videos). El editor anota qué hay en cada archivo sin copiarlo y propone lo que encaja con cada video. La búsqueda en Pinterest viene apagada; se enciende arrancando el editor con `FEROZ_PINTEREST=1`.
 - **Banco de B-roll:** el Asistente de rodaje te dice qué tomas grabar en cada lugar (gimnasio, cocina, calle, casa, escritorio), con una foto de ejemplo de cada una. Las guardas en tu carpeta y el editor mira cada clip para usarlo donde cuadra con lo que dices.
 - **Repaso de la transcripción** antes de cortar: tu Claude corrige las palabras mal oídas y quita frases repetidas o intentos fallidos.
 - **Subtítulos** en minúsculas, mayúsculas o como lo dijiste, con la palabra clave resaltada aparte, en su propia línea.
 - **Línea de tiempo** para mover textos, imágenes, B-roll y zooms pegados a tus palabras.
 - **Canción** bajita con la voz nivelada y **revisión final** del MP4.
 
-El hook, la elección de apoyos y las palabras clave usan tu propio Claude (el comando `claude` de Claude Code). Las imágenes que el editor baja de Pinterest son de terceros: revisa que puedas usarlas antes de publicar.
+El hook, la elección de apoyos y las palabras clave usan tu propio Claude (el comando `claude` de Claude Code). Si enciendes Pinterest, las imágenes que el editor baja de ahí son de terceros: revisa que puedas usarlas antes de publicar.
 
 Todavía no: proyecto de CapCut, prueba de encuadre antes de grabar, carruseles.
+
+**Novedades de la 0.9.1:** el editor solo atiende a su propia página y a la terminal; otra web abierta en tu navegador ya no puede usarlo, leer tus videos ni cambiar el Claude que usa. La búsqueda en Pinterest viene apagada.
 
 ## Para desarrollar
 

@@ -29,9 +29,16 @@ const ENTORNO = process.env;
 // El Claude de la persona: el editor lo usa para proponer el hook, elegir apoyos y describir sus fotos.
 // Se busca donde lo deja cada forma de instalarlo (la sesion que abrio el editor, la terminal, la app de escritorio, npm) y se recuerda en claude.txt.
 const F_CLAUDE = path.join(DATOS, 'claude.txt');
+// Solo se acepta como Claude una ruta absoluta a un archivo llamado claude (claude.exe o claude.cmd en Windows),
+// o el que deja el instalador nativo en .../claude/versions/<version> (asi se llama CLAUDE_CODE_EXECPATH).
+const esClaude = (ruta) => {
+  if (typeof ruta !== 'string' || !ruta || !path.isAbsolute(ruta)) return false;
+  if (!/^claude(\.exe|\.cmd)?$/i.test(path.basename(ruta)) && !/[\\/]claude[\\/]versions[\\/]\d+\.\d+\.\d+(\.exe)?$/i.test(ruta)) return false;
+  try { return fs.statSync(ruta).isFile(); } catch { return false; }
+};
 function buscaClaude() {
   const casa = os.homedir(), win = process.platform === 'win32', E = ENTORNO;
-  const guardado = (() => { try { return fs.readFileSync(F_CLAUDE, 'utf8').trim(); } catch { return ''; } })();
+  const guardado = (() => { try { const r = fs.readFileSync(F_CLAUDE, 'utf8').trim(); return esClaude(r) ? r : ''; } catch { return ''; } })(); // un claude.txt que apunta a otra cosa se ignora
   const fijos = [E.FEROZ_CLAUDE, E.CLAUDE_CODE_EXECPATH, guardado, path.join(casa, '.local', 'bin', win ? 'claude.exe' : 'claude'), path.join(casa, '.claude', 'local', 'claude'),
     '/opt/homebrew/bin/claude', '/usr/local/bin/claude', path.join(casa, '.npm-global', 'bin', 'claude'), path.join(casa, '.bun', 'bin', 'claude')];
   let f = fijos.find((x) => x && fs.existsSync(x));
@@ -184,7 +191,9 @@ Responde SOLO con JSON válido, sin texto antes ni después: [{"i":0,"cat":"","d
   } finally { EST.mirando = false; }
 }
 const estadoIndice = () => { const C = catalogo(); return { carpetas: leer(F_CARP, []), fotos: C.filter((e) => e.tipo === 'foto').length, clips: C.filter((e) => e.tipo === 'clip').length, sinMirar: C.filter((e) => !e.cat).length, ...EST }; };
-// Pinterest: busca imagenes para un tema y devuelve las primeras, con su titulo
+// Pinterest: busca imagenes para un tema y devuelve las primeras, con su titulo.
+// Apagado salvo FEROZ_PINTEREST=1: sin el, /api/pinterest contesta vacio y no sale nada hacia Pinterest.
+const PINTEREST = ENTORNO.FEROZ_PINTEREST === '1';
 async function pinterest(q, cuantas = 6) {
   const data = { options: { query: q, scope: 'pins', page_size: 25 }, context: {} };
   const url = 'https://www.pinterest.com/resource/BaseSearchResource/get/?source_url=' + encodeURIComponent('/search/pins/?q=' + encodeURIComponent(q)) + '&data=' + encodeURIComponent(JSON.stringify(data));
@@ -213,8 +222,10 @@ const python = (args) => spawn(PY, ['-u', path.join(RAIZ, 'tools', 'ingest.py'),
 const correr = (cmd, args) => new Promise((ok) => { const p = spawn(cmd, args); let s = ''; p.stderr.on('data', (c) => (s += c)); p.on('error', (e) => ok({ cod: 1, sal: String(e) })); p.on('close', (cod) => ok({ cod, sal: s })); });
 const tieneAudio = (f) => spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', f], { encoding: 'utf8' }).stdout.includes('audio');
 
-function estatico(req, res, archivo) {
-  if (![RAIZ, DATOS].some((b) => archivo.startsWith(b)) || !fs.existsSync(archivo) || fs.statSync(archivo).isDirectory()) { res.writeHead(404); return res.end('no existe'); }
+const dentroDe = (base, archivo) => { const rel = path.relative(base, archivo); return rel !== '' && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel); }; // dentro de la carpeta, no al lado
+const APP = path.join(RAIZ, 'app');
+function estatico(req, res, archivo, base) { // base: la unica carpeta de donde puede salir este archivo
+  if (!dentroDe(base, archivo) || !fs.existsSync(archivo) || fs.statSync(archivo).isDirectory()) { res.writeHead(404); return res.end('no existe'); }
   const tam = fs.statSync(archivo).size;
   const tipo = MIME[path.extname(archivo).toLowerCase()] || 'application/octet-stream';
   const r = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
@@ -354,6 +365,7 @@ async function api(req, res, p, url) {
     if (req.method === 'POST') {
       const ruta = String(JSON.parse((await cuerpo(req)).toString('utf8') || '{}').ruta || '').trim().replace(/^"|"$/g, '');
       if (!ruta || !fs.existsSync(ruta)) return json(res, { error: 'no existe ese archivo' }, 400);
+      if (!esClaude(ruta)) return json(res, { error: 'ese archivo no es el programa claude' }, 400);
       fs.mkdirSync(DATOS, { recursive: true }); fs.writeFileSync(F_CLAUDE, ruta); CLAUDE = { cmd: ruta, shell: false, hay: true };
     }
     if (!CLAUDE.hay) CLAUDE = buscaClaude();
@@ -370,7 +382,7 @@ async function api(req, res, p, url) {
   if (que === 'mini') { // miniatura de un apoyo del indice
     const f = /^[0-9a-f]{10}$/.test(id || '') ? await miniDe(id) : null;
     if (!f) { res.writeHead(404); return res.end(); }
-    return estatico(req, res, f);
+    return estatico(req, res, f, path.join(INDICE, 'mini'));
   }
   if (que === 'banco') return json(res, catalogo()); // lo que el editor conoce de la persona (para proponer; no se muestra como galeria)
   if (que === 'indice') {
@@ -464,6 +476,7 @@ async function api(req, res, p, url) {
     return json(res, { ok: 1 });
   }
   if (que === 'pinterest' && req.method === 'POST') { // busca en Pinterest imagenes para ESTE video y las deja en su carpeta y en el indice
+    if (!PINTEREST) return json(res, { busquedas: [], imagenes: 0, ya: 1, apagado: 1 }); // 'ya' evita que la interfaz vuelva a listar
     const pal = (leer(path.join(d, 'words.json'), {}).palabras || []), dp = path.join(d, 'pinterest'), hecho = path.join(dp, 'busquedas.json');
     if (fs.existsSync(hecho) && url.searchParams.get('otra') !== '1') return json(res, { ...leer(hecho, {}), ya: 1 });
     if (pal.length < 5) return json(res, { error: 'este reel no tiene palabras transcritas' }, 400);
@@ -742,11 +755,27 @@ Responde SOLO con JSON válido, sin texto antes ni después y sin bloque de cód
   json(res, { error: 'ruta' }, 404);
 }
 
+// ---------- solo la propia pagina y la terminal ----------
+// El servidor solo escucha en este computador, pero el navegador de la persona tambien visita otras webs. Ninguna de ellas
+// puede hablarle al editor: ni leer (DNS rebinding, por eso se revisa Host) ni mandar ordenes (por eso Origin y Sec-Fetch-Site).
+const HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'].map((h) => `${h}:${PUERTO}`));
+const ORIGENES = new Set(['localhost', '127.0.0.1', '[::1]'].map((h) => `http://${h}:${PUERTO}`));
+function ajena(req) { // devuelve por que se rechaza la peticion, o '' si viene de la propia pagina o de la terminal
+  if (!HOSTS.has(String(req.headers.host || '').toLowerCase())) return 'host';
+  const sitio = req.headers['sec-fetch-site'];
+  if (sitio !== undefined && sitio !== 'same-origin' && sitio !== 'none') return 'sitio';
+  const origen = req.headers.origin; // sin Origin: la terminal (la skill de instalar llama asi a la API)
+  if (!['GET', 'HEAD'].includes(req.method) && origen !== undefined && !ORIGENES.has(origen)) return 'origen';
+  return '';
+}
+
 http.createServer(async (req, res) => {
   try {
+    if (ajena(req)) { res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }); return res.end('prohibido'); }
     const url = new URL(req.url, 'http://x'), p = decodeURIComponent(url.pathname);
     if (p.startsWith('/api/')) return await api(req, res, p, url);
-    if (p.startsWith('/proyectos/') || p.startsWith('/canciones/') || p.startsWith('/banco/') || p.startsWith('/fuentes/')) return estatico(req, res, path.join(DATOS, p));
-    estatico(req, res, path.join(RAIZ, 'app', p === '/' ? 'index.html' : p));
+    const carpeta = ['proyectos', 'canciones', 'banco', 'fuentes'].find((c) => p.startsWith(`/${c}/`)); // cada ruta, solo dentro de su carpeta
+    if (carpeta) return estatico(req, res, path.join(DATOS, p), path.join(DATOS, carpeta));
+    estatico(req, res, path.join(APP, p === '/' ? 'index.html' : p), APP); // la interfaz: solo editor/app, no el resto del programa
   } catch (e) { console.error(e); json(res, { error: String(e) }, 500); }
 }).listen(PUERTO, '127.0.0.1', () => { fs.mkdirSync(path.join(DATOS, 'proyectos'), { recursive: true }); fs.mkdirSync(CANCIONES, { recursive: true }); setTimeout(escanear, 3000); setInterval(escanear, 600000); console.log(`Feroz Editor en http://localhost:${PUERTO} (datos en ${DATOS})`); });
