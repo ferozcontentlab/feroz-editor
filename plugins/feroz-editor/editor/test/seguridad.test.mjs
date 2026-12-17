@@ -3,7 +3,7 @@
 // y sin ningun Claude a mano (FEROZ_CLAUDE=/no/existe, HOME temporal y sin terminal), asi nunca se llama a Claude de verdad.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
@@ -319,4 +319,25 @@ test('sin conexión abre si la última comprobación buena fue hace menos de 3 d
 test('la clase del hook no está en el plugin: solo llega del laboratorio', () => {
   const plugin = path.join(path.dirname(SERVIDOR), '..');
   assert.equal(fs.existsSync(path.join(plugin, 'conocimiento')), false);
+});
+
+// ---------- si falta preparar el computador ----------
+const hayFfmpeg = (() => { try { return spawnSync('ffmpeg', ['-version']).status === 0; } catch { return false; } })();
+test('sin las piezas de transcripción, el error dice en simple que corra /feroz-editor-instalar', { skip: !hayFfmpeg || process.platform === 'win32' }, async () => {
+  // un Python como el del sistema: sin faster_whisper
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'feroz-py-')), py = path.join(tmp, 'python');
+  fs.writeFileSync(py, '#!/bin/sh\necho "Traceback (most recent call last):" >&2\necho "ModuleNotFoundError: No module named \'faster_whisper\'" >&2\nexit 1\n', { mode: 0o755 });
+  const video = path.join(tmp, 'toma.mp4');
+  spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=black:s=320x568:d=1', '-f', 'lavfi', '-i', 'sine=d=1', '-shortest', video]);
+  try {
+    await usar({ entorno: { FEROZ_PYTHON: py } }, async (T) => {
+      const r = await pedir(T.puerto, '/api/subir/reel1?formato=basico&nombre=toma.mp4', { method: 'PUT', headers: { 'content-type': 'video/mp4' }, body: fs.readFileSync(video) });
+      assert.equal(r.status, 200, r.texto);
+      let e = {};
+      for (let i = 0; i < 50 && e.fase !== 'error'; i++) { await new Promise((ok) => setTimeout(ok, 100)); e = json(await pedir(T.puerto, '/api/estado/reel1')); }
+      assert.equal(e.fase, 'error');
+      assert.match(e.error, /\/feroz-editor-instalar/);
+      assert.doesNotMatch(e.error, /Traceback|ModuleNotFoundError/);
+    });
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });

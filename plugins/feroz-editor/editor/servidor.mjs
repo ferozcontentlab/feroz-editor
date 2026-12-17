@@ -219,6 +219,10 @@ const lista = (d, re) => (fs.existsSync(d) ? fs.readdirSync(d).filter((f) => re.
 // Python: el del entorno propio del editor si existe (asi se instala en Mac), si no el del sistema
 const PY = [process.env.FEROZ_PYTHON, path.join(DATOS, '.venv', 'bin', 'python'), path.join(DATOS, '.venv', 'Scripts', 'python.exe')].find((f) => f && fs.existsSync(f)) || (process.platform === 'win32' ? 'python' : 'python3');
 const python = (args) => spawn(PY, ['-u', path.join(RAIZ, 'tools', 'ingest.py'), ...args], { env: { ...process.env, PYTHONIOENCODING: 'utf-8', FEROZ_DATOS: DATOS } });
+// Sin el entorno que crea /feroz-editor-instalar se usa el Python del sistema, que no trae las piezas de transcripción:
+// en vez del error de Python, se le dice a la persona qué hacer.
+const SIN_PIEZAS = 'A tu computador le faltan las piezas para transcribir el video. En Claude Code escribe /feroz-editor-instalar (es una sola vez) y vuelve a subirlo.';
+const errorPython = (sal, siNada) => (/ModuleNotFoundError|No module named|ENOENT/.test(sal) ? SIN_PIEZAS : sal.trim().slice(-500) || siNada);
 const correr = (cmd, args) => new Promise((ok) => { const p = spawn(cmd, args); let s = ''; p.stderr.on('data', (c) => (s += c)); p.on('error', (e) => ok({ cod: 1, sal: String(e) })); p.on('close', (cod) => ok({ cod, sal: s })); });
 const tieneAudio = (f) => spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', f], { encoding: 'utf8' }).stdout.includes('audio');
 
@@ -300,17 +304,17 @@ function ingerir(id, videos, formato) { // una o varias tomas: se unen en el ord
     else if (sal.includes('crudo.mp4 listo')) est.fase = 'transcribir';
   });
   py.stderr.on('data', (c) => (sal += c));
-  py.on('error', (e) => { est.fase = 'error'; est.error = String(e); });
+  py.on('error', (e) => { est.fase = 'error'; est.error = errorPython(String(e), 'falló el proceso'); });
   py.on('close', async (cod) => {
-    if (cod !== 0) { est.fase = 'error'; est.error = sal.trim().slice(-500) || 'falló el proceso'; return; }
+    if (cod !== 0) { est.fase = 'error'; est.error = errorPython(sal, 'falló el proceso'); return; }
     est.fase = 'guion';
     try { await pulirGuion(d); } catch { /* sin repaso: queda la propuesta automatica */ }
     est.fase = 'cortar'; let sal2 = '';
     const py2 = python(['recortar', id]);
     py2.stdout.on('data', (c) => (sal2 += c)); py2.stderr.on('data', (c) => (sal2 += c));
-    py2.on('error', (e) => { est.fase = 'error'; est.error = String(e); });
+    py2.on('error', (e) => { est.fase = 'error'; est.error = errorPython(String(e), 'falló el corte'); });
     py2.on('close', (cod2) => {
-      if (cod2 !== 0) { est.fase = 'error'; est.error = sal2.trim().slice(-500) || 'falló el corte'; return; }
+      if (cod2 !== 0) { est.fase = 'error'; est.error = errorPython(sal2, 'falló el corte'); return; }
       fs.writeFileSync(path.join(d, 'plan.json'), JSON.stringify({ formato }, null, 1));
       for (const v of videos) fs.rmSync(v, { force: true });
       est.fase = 'listo';
@@ -730,7 +734,7 @@ Responde SOLO con JSON válido, sin texto antes ni después y sin bloque de cód
       const py = python(['recortar', id]);
       let sal = ''; py.stdout.on('data', (c) => (sal += c)); py.stderr.on('data', (c) => (sal += c));
       const cod = await new Promise((ok) => { py.on('close', ok); py.on('error', (e) => { sal += e; ok(1); }); });
-      return cod === 0 ? json(res, { ok: 1 }) : json(res, { error: sal.trim().slice(-600) || 'falló el corte' }, 500);
+      return cod === 0 ? json(res, { ok: 1 }) : json(res, { error: errorPython(sal, 'falló el corte') }, 500);
     } finally { cortando.delete(id); }
   }
   if (['img', 'medio'].includes(que) && /^\d\d$/.test(a || '') && ['PUT', 'DELETE'].includes(req.method)) {

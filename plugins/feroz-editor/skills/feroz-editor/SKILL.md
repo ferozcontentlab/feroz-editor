@@ -10,13 +10,14 @@ La carpeta del plugin es la **base directory** de esta skill subiendo dos nivele
 Habla en español, simple.
 
 ## Pasos
-1. Mira si ya está abierto: pide `http://localhost:4320/api/proyectos`. Si responde, no arranques otro.
-2. Si no responde, arráncalo **en segundo plano** (tiene que seguir corriendo mientras la persona edita):
+1. Revisa que el computador esté preparado: tiene que existir el Python del editor, `~/FerozEditor/.venv/bin/python` (Windows: `%USERPROFILE%\FerozEditor\.venv\Scripts\python.exe`). Si no existe, el editor abre pero no puede transcribir ningún video: corre primero la skill `feroz-editor-instalar` y vuelve aquí cuando termine.
+2. Mira si ya está abierto: pide `http://localhost:4320/api/acceso`. Si responde, no arranques otro.
+3. Si no responde, arráncalo **en segundo plano** (tiene que seguir corriendo mientras la persona edita):
    - Mac: `FEROZ_DATOS="$HOME/FerozEditor" node "<plugin>/editor/servidor.mjs"`
    - Windows (PowerShell): `$env:FEROZ_DATOS="$env:USERPROFILE\FerozEditor"; node "<plugin>\editor\servidor.mjs"`
-   Si falla porque falta Node o la carpeta `~/FerozEditor/.venv`, corre la skill `feroz-editor-instalar`.
-3. Abre `http://localhost:4320` en el navegador (Mac `open`, Windows `start`). Recomienda Chrome o Edge.
-4. Dile en dos líneas cómo se usa: arriba elige **Asistente de rodaje** (cómo grabar cada formato) o **Editor**; en el Editor elige formato, sube lo que grabó, revisa el corte, edita y exporta.
+   Si falla porque falta Node, corre la skill `feroz-editor-instalar`.
+4. Abre `http://localhost:4320` en el navegador (Mac `open`, Windows `start`). Recomienda Chrome o Edge.
+5. Dile en dos líneas cómo se usa: arriba elige **Asistente de rodaje** (cómo grabar cada formato) o **Editor**; en el Editor elige formato, sube lo que grabó, revisa el corte, edita y exporta.
 
 ## Si el editor pide la llave de Feroz
 El editor solo abre para miembros activos del laboratorio. Si muestra «Conecta tu cuenta de Feroz», la persona pega ahí la llave que crea en el laboratorio, en **Mi cuenta › Conectar con Claude Code** (paso 4 de `feroz-editor-instalar`). Si dice que su acceso está pausado por un pago, explícaselo en simple: no hay forma de saltarlo y el editor vuelve a abrir solo cuando se renueve.

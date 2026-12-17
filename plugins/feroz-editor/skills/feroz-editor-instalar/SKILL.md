@@ -40,7 +40,7 @@ El editor solo abre para miembros activos de Feroz Content Lab: pide la llave qu
 Nunca imprimas, repitas ni guardes la llave en archivos o en el chat fuera de ese único `login`.
 
 ## 5. Prueba
-1. Arranca el editor como explica la skill `feroz-editor` y comprueba que `http://localhost:4320/api/proyectos` responde.
+1. Arranca el editor como explica la skill `feroz-editor` y comprueba que `http://localhost:4320/api/acceso` responde con `"ok": true` (si dice `false`, falta el paso 4).
 2. Comprueba las piezas: `<python del entorno> -c "import faster_whisper, mediapipe, cv2, numpy; print('ok')"`.
 
 ## 6. Conectar el editor con el Claude de la persona
