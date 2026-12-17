@@ -40,7 +40,7 @@ Para volver atrás: un PR que deje el `sha` anterior (y su versión) en `marketp
 Este repo no los cambia; sin ellos, CODEOWNERS solo pide revisión y no la exige.
 
 - Regla de protección para `main`: exigir PR, exigir **review from Code Owners**, exigir que pase el check `Revisar` y no permitir push directo (ni forzado).
-- `.github/CODEOWNERS` está cerrado por defecto: todo necesita la aprobación de Gabriel salvo lo que queda libre para Alejo (la interfaz `plugins/feroz-editor/editor/app/`, `plugins/feroz-editor/conocimiento/`, `docs/`, `README.md`, `INSTALAR.md` y `plugins/feroz-editor/README.md`). Una ruta nueva queda cerrada hasta que se libere a propósito en ese archivo.
+- `.github/CODEOWNERS` está cerrado por defecto: todo necesita la aprobación de Gabriel salvo lo que queda libre para Alejo (la interfaz `plugins/feroz-editor/editor/app/`, `docs/`, `README.md`, `INSTALAR.md` y `plugins/feroz-editor/README.md`). Una ruta nueva queda cerrada hasta que se libere a propósito en ese archivo.
 
 ## Pendientes
 

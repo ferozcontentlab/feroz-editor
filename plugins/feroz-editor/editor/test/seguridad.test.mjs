@@ -3,7 +3,7 @@
 // y sin ningun Claude a mano (FEROZ_CLAUDE=/no/existe, HOME temporal y sin terminal), asi nunca se llama a Claude de verdad.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
@@ -18,15 +18,37 @@ const puertoLibre = () => new Promise((ok, mal) => {
   s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); });
 });
 
-// arranca el servidor; antes() deja la carpeta de datos lista (por ejemplo con un claude.txt)
-async function arrancar({ antes, entorno = {} } = {}) {
+// Un laboratorio de mentira: /api/claude/editor acepta la llave BUENA, dice «suspendida» a la PAUSADA y 401 a lo demás.
+export const BUENA = 'feroz_' + 'b'.repeat(43), PAUSADA = 'feroz_' + 'p'.repeat(43);
+export async function laboratorio() {
+  const pedidos = [];
+  const s = http.createServer((req, res) => {
+    const llave = String(req.headers.authorization || '').replace(/^Bearer /, '');
+    pedidos.push({ ruta: req.url, llave, cliente: req.headers['x-feroz-client'] });
+    const r = (cod, o) => { res.writeHead(cod, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
+    if (req.url !== '/api/claude/editor') return r(404, { code: 'not_found' });
+    if (llave === BUENA) return r(200, { email: 'ana@x.com', alias: null, conocimiento: { 'psicologia-del-hook': '# Clase', 'formato-hook-texto': '# Formato' } });
+    if (llave === PAUSADA) return r(403, { code: 'suspended', reason: 'payments' });
+    return r(401, { code: 'invalid_key' });
+  });
+  await new Promise((ok) => s.listen(0, '127.0.0.1', ok));
+  return { url: `http://127.0.0.1:${s.address().port}`, pedidos, cerrar: () => new Promise((ok) => s.close(ok)) };
+}
+
+// arranca el servidor; antes() deja la carpeta de datos lista (por ejemplo con un claude.txt).
+// Por defecto con un laboratorio de mentira y la llave BUENA guardada; llave: null arranca sin llave.
+async function arrancar({ antes, entorno = {}, llave = BUENA, lab } = {}) {
   const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'feroz-seguridad-'));
-  const datos = path.join(raiz, 'datos'), casa = path.join(raiz, 'casa');
-  fs.mkdirSync(datos); fs.mkdirSync(casa);
+  const datos = path.join(raiz, 'datos'), casa = path.join(raiz, 'casa'), config = path.join(casa, '.config', 'feroz');
+  fs.mkdirSync(datos); fs.mkdirSync(config, { recursive: true });
+  if (llave) fs.writeFileSync(path.join(config, 'key'), llave);
   antes?.({ raiz, datos });
+  const propio = lab ? null : await laboratorio();
+  lab ??= propio;
   const puerto = await puertoLibre();
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDE_?CODE|^FEROZ_/.test(k)));
-  Object.assign(env, { PORT: String(puerto), FEROZ_DATOS: datos, FEROZ_CLAUDE: '/no/existe', HOME: casa, USERPROFILE: casa, SHELL: '/usr/bin/false', ...entorno });
+  Object.assign(env, { PORT: String(puerto), FEROZ_DATOS: datos, FEROZ_CLAUDE: '/no/existe', HOME: casa, USERPROFILE: casa, SHELL: '/usr/bin/false',
+    FEROZ_URL: lab.url, FEROZ_KEY_STORE: 'file', FEROZ_CONFIG_DIR: config, ...entorno });
   const hijo = spawn(process.execPath, [SERVIDOR], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
   await new Promise((ok, mal) => {
@@ -35,8 +57,8 @@ async function arrancar({ antes, entorno = {} } = {}) {
     hijo.stderr.on('data', (c) => (log += c));
     hijo.on('exit', (cod) => { clearTimeout(t); mal(new Error(`el servidor salió (${cod}):\n${log}`)); });
   });
-  const parar = () => new Promise((ok) => { hijo.removeAllListeners('exit'); hijo.on('exit', () => ok()); hijo.kill(); });
-  return { puerto, raiz, datos, parar };
+  const parar = async () => { await new Promise((ok) => { hijo.removeAllListeners('exit'); hijo.on('exit', () => ok()); hijo.kill(); }); await propio?.cerrar(); };
+  return { puerto, raiz, datos, config, lab, parar };
 }
 
 // pide algo al servidor tal cual, sin que el cliente arregle la ruta ni las cabeceras
@@ -217,4 +239,105 @@ test('Pinterest está apagado por defecto: /api/pinterest contesta vacío sin bu
   const j = JSON.parse(r.texto);
   assert.deepEqual([j.imagenes, j.busquedas, j.ya, j.apagado], [0, [], 1, 1]);
   assert.equal(fs.existsSync(path.join(S.datos, 'proyectos', 'propio1', 'pinterest')), false);
+});
+
+// ---------- la llave de Feroz ----------
+const usar = async (opciones, fn) => { const T = await arrancar(opciones); try { await fn(T); } finally { await T.parar(); fs.rmSync(T.raiz, { recursive: true, force: true }); } };
+const llaveGuardada = (T) => leerTxt(path.join(T.config, 'key'));
+const json = (r) => JSON.parse(r.texto);
+
+test('con la llave activa el editor atiende y pregunta al laboratorio con la cabecera de Feroz', async () => {
+  await usar({}, async (T) => {
+    assert.equal((await pedir(T.puerto, '/api/proyectos')).status, 200);
+    const a = json(await pedir(T.puerto, '/api/acceso'));
+    assert.equal(a.ok, true); assert.equal(a.email, 'ana@x.com');
+    assert.equal(T.lab.pedidos[0].cliente, '1');
+    assert.ok(!JSON.stringify(a).includes(BUENA), 'nunca devuelve la llave');
+  });
+});
+
+test('sin llave no atiende nada salvo /api/acceso y /api/llave, pero la interfaz carga', async () => {
+  await usar({ llave: null }, async (T) => {
+    for (const ruta of ['/api/proyectos', '/api/banco', '/api/canciones']) {
+      const r = await pedir(T.puerto, ruta);
+      assert.equal(r.status, 403, ruta); assert.equal(json(r).acceso.motivo, 'sin_llave');
+    }
+    assert.equal(json(await pedir(T.puerto, '/api/acceso')).ok, false);
+    assert.equal((await pedir(T.puerto, '/')).status, 200);
+  });
+});
+
+test('/api/llave rechaza lo que no es una llave y la que el laboratorio no acepta, y no guarda nada', async () => {
+  await usar({ llave: null }, async (T) => {
+    const post = (llave) => pedir(T.puerto, '/api/llave', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ llave }) });
+    assert.equal((await post('hola')).status, 400);
+    assert.equal((await post('feroz_' + 'x'.repeat(43))).status, 400);
+    assert.equal(llaveGuardada(T), null);
+    assert.equal((await pedir(T.puerto, '/api/proyectos')).status, 403);
+  });
+});
+
+test('/api/llave con una llave buena la guarda y abre el editor', async () => {
+  await usar({ llave: null }, async (T) => {
+    const r = await pedir(T.puerto, '/api/llave', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ llave: ` ${BUENA}\n` }) });
+    assert.equal(r.status, 200); assert.equal(json(r).ok, true);
+    assert.equal(llaveGuardada(T), BUENA);
+    assert.equal(fs.statSync(path.join(T.config, 'key')).mode & 0o777, 0o600);
+    assert.equal(leerTxt(path.join(T.config, 'url')).trim(), T.lab.url);
+    assert.equal((await pedir(T.puerto, '/api/proyectos')).status, 200);
+  });
+});
+
+test('/api/llave desde otra web responde 403 y no guarda nada', async () => {
+  await usar({ llave: null }, async (T) => {
+    const r = await pedir(T.puerto, '/api/llave', { method: 'POST', headers: { 'content-type': 'text/plain', origin: 'https://pagina-maliciosa.example' }, body: JSON.stringify({ llave: BUENA }) });
+    assert.equal(r.status, 403); assert.equal(llaveGuardada(T), null);
+  });
+});
+
+test('una cuenta pausada por pagos no abre el editor y lo dice en simple', async () => {
+  await usar({ llave: PAUSADA }, async (T) => {
+    const r = await pedir(T.puerto, '/api/proyectos');
+    assert.equal(r.status, 403);
+    assert.equal(json(r).acceso.motivo, 'suspendida'); assert.match(json(r).error, /pago/);
+  });
+});
+
+test('sin conexión abre si la última comprobación buena fue hace menos de 3 días, y no si fue antes', async () => {
+  const caido = { url: 'http://127.0.0.1:9', pedidos: [] }; // nadie escucha en el puerto 9
+  const hace = (horas) => ({ antes: ({ datos }) => fs.writeFileSync(path.join(datos, 'acceso.json'), JSON.stringify({ email: 'ana@x.com', ultima: Date.now() - horas * 3600e3 })) });
+  await usar({ lab: caido, ...hace(10) }, async (T) => {
+    assert.equal((await pedir(T.puerto, '/api/proyectos')).status, 200);
+    assert.equal(json(await pedir(T.puerto, '/api/acceso')).sinConexion, true);
+  });
+  await usar({ lab: caido, ...hace(80) }, async (T) => {
+    const r = await pedir(T.puerto, '/api/proyectos');
+    assert.equal(r.status, 403); assert.equal(json(r).acceso.motivo, 'sin_conexion');
+  });
+});
+
+test('la clase del hook no está en el plugin: solo llega del laboratorio', () => {
+  const plugin = path.join(path.dirname(SERVIDOR), '..');
+  assert.equal(fs.existsSync(path.join(plugin, 'conocimiento')), false);
+});
+
+// ---------- si falta preparar el computador ----------
+const hayFfmpeg = (() => { try { return spawnSync('ffmpeg', ['-version']).status === 0; } catch { return false; } })();
+test('sin las piezas de transcripción, el error dice en simple que corra /feroz-editor-instalar', { skip: !hayFfmpeg || process.platform === 'win32' }, async () => {
+  // un Python como el del sistema: sin faster_whisper
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'feroz-py-')), py = path.join(tmp, 'python');
+  fs.writeFileSync(py, '#!/bin/sh\necho "Traceback (most recent call last):" >&2\necho "ModuleNotFoundError: No module named \'faster_whisper\'" >&2\nexit 1\n', { mode: 0o755 });
+  const video = path.join(tmp, 'toma.mp4');
+  spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=black:s=320x568:d=1', '-f', 'lavfi', '-i', 'sine=d=1', '-shortest', video]);
+  try {
+    await usar({ entorno: { FEROZ_PYTHON: py } }, async (T) => {
+      const r = await pedir(T.puerto, '/api/subir/reel1?formato=basico&nombre=toma.mp4', { method: 'PUT', headers: { 'content-type': 'video/mp4' }, body: fs.readFileSync(video) });
+      assert.equal(r.status, 200, r.texto);
+      let e = {};
+      for (let i = 0; i < 50 && e.fase !== 'error'; i++) { await new Promise((ok) => setTimeout(ok, 100)); e = json(await pedir(T.puerto, '/api/estado/reel1')); }
+      assert.equal(e.fase, 'error');
+      assert.match(e.error, /\/feroz-editor-instalar/);
+      assert.doesNotMatch(e.error, /Traceback|ModuleNotFoundError/);
+    });
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });

@@ -27,11 +27,23 @@ Para no tocar el Python del sistema, crea un entorno dentro de la carpeta de tra
 
 El editor usa ese entorno solo: no hay que activarlo.
 
-## 4. Prueba
-1. Arranca el editor como explica la skill `feroz-editor` y comprueba que `http://localhost:4320/api/proyectos` responde.
+## 4. Conectar la cuenta de Feroz
+El editor solo abre para miembros activos de Feroz Content Lab: pide la llave que cada persona crea en el laboratorio. Es la misma que usa la skill `feroz-laboratorio`, así que si ya la conectó, no hay que hacer nada.
+
+1. Corre `node "<plugin>/editor/llave.mjs" estado`. Si responde `Conectado como …`, sigue al paso 5.
+2. Si no hay llave (sale con código 3) o ya no sirve: pídele a la persona que entre al laboratorio, en **Mi cuenta › Conectar con Claude Code**, cree una llave con el nombre de este computador y la copie. Si el mensaje dice que su acceso está pausado por un pago, explícaselo en simple y no sigas con este paso: el editor abre solo cuando se renueve.
+3. Ofrécele dos caminos para guardarla:
+   - **En el editor (recomendado):** al abrirlo con `/feroz-editor` aparece una pantalla que la pide. La pega ahí y listo.
+   - **Pegándola en el chat:** corre tú `printf '%s' '<llave>' | node "<plugin>/editor/llave.mjs" login`. Solo esa vez; después no la vuelvas a escribir ni la repitas.
+4. Debe responder `Conectado como <email>.` La llave queda en el llavero del computador (Llavero en Mac, cifrada con la cuenta en Windows).
+
+Nunca imprimas, repitas ni guardes la llave en archivos o en el chat fuera de ese único `login`.
+
+## 5. Prueba
+1. Arranca el editor como explica la skill `feroz-editor` y comprueba que `http://localhost:4320/api/acceso` responde con `"ok": true` (si dice `false`, falta el paso 4).
 2. Comprueba las piezas: `<python del entorno> -c "import faster_whisper, mediapipe, cv2, numpy; print('ok')"`.
 
-## 5. Conectar el editor con el Claude de la persona
+## 6. Conectar el editor con el Claude de la persona
 El editor propone el hook, elige los apoyos y resalta palabras usando el Claude de la persona, llamándolo por dentro. Para eso necesita dos cosas: saber dónde está el programa `claude` y que ese programa tenga la sesión iniciada. Quien solo usa la app de escritorio normalmente **no** la tiene iniciada ahí, aunque esté usando Claude ahora mismo.
 
 1. Con el editor abierto, pide `http://localhost:4320/api/claude?probar=1`. Si responde `"responde": true`, ya está: sigue al resumen.
@@ -41,7 +53,7 @@ El editor propone el hook, elige los apoyos y resalta palabras usando el Claude 
 
 Si la persona no quiere iniciar sesión, dile que el editor sigue sirviendo para cortar, editar a mano y exportar, y que el hook se lo puedes proponer tú con `/feroz-hook`.
 
-Muestra una lista con ✓ o ✗ para: Node, FFmpeg, Python, piezas de Python, carpeta de trabajo, editor abierto y Claude conectado al editor. Si algo falla, explícalo en simple y propone cómo arreglarlo.
+Muestra una lista con ✓ o ✗ para: Node, FFmpeg, Python, piezas de Python, carpeta de trabajo, cuenta de Feroz conectada, editor abierto y Claude conectado al editor. Si algo falla, explícalo en simple y propone cómo arreglarlo.
 
 Avísale a la persona: la primera vez que suba un video se descarga el modelo de transcripción (unos 500 MB) y un video de 2 minutos tarda cerca de 9 minutos en prepararse.
 

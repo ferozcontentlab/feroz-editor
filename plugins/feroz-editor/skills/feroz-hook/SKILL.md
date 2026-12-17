@@ -10,7 +10,7 @@ La carpeta del plugin es la **base directory** de esta skill subiendo dos nivele
 Habla en español, simple. **Usa solo el criterio de la clase**: nada de fórmulas de hook de otras fuentes.
 
 ## Antes de proponer
-1. Lee `../../conocimiento/psicologia-del-hook.md` (la clase) y `../../conocimiento/formato-hook-texto.md` (cómo se parte el hook en líneas). Si alguno no está, dilo y no inventes el criterio.
+1. Pide la clase al laboratorio: `node "<plugin>/editor/llave.mjs" clase`. Imprime la clase Psicología del Hook y cómo se parte el hook en líneas; solo la entrega a una cuenta activa de Feroz. Si falla, di en simple lo que dice el mensaje (por ejemplo, que conecte su cuenta con `/feroz-editor-instalar`) y **no inventes el criterio**.
 2. Elige el reel: si la persona no dijo cuál, lista las carpetas de `proyectos/` con su fecha y pregunta. El más reciente suele ser.
 3. Saca lo que dijo con sus tiempos: `node "<plugin>/scripts/palabras.mjs" <carpeta del reel>`. Si la persona tiene guion, pídelo y léelo también.
 4. Lee `plan.json` del reel para saber el formato (`formato`).

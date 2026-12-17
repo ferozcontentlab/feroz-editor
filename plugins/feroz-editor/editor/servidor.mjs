@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
+import { leerLlave, guardarLlave, comprobar, clase, urlLab, limpiar, pareceLlave } from './llave.mjs';
 
 const RAIZ = path.dirname(fileURLToPath(import.meta.url));
 const CASA = path.join(os.homedir(), 'FerozEditor');
@@ -24,7 +25,6 @@ const BANCO = path.join(DATOS, 'banco');
 const FUENTES = path.join(DATOS, 'fuentes');
 const FUENTE = /^[^/\\:*?"<>|#%&]{1,120}\.(ttf|otf|woff2)$/i;
 const APOYO = /^[^/\\:*?"<>|#%&]{1,120}\.(jpe?g|png|webp|mp4|mov)$/i;
-const CONOCE = [path.join(RAIZ, '..', 'conocimiento'), path.join(RAIZ, 'plugin', 'conocimiento')]; // el criterio de FCL: dentro del plugin o en la carpeta de desarrollo
 const ENTORNO = process.env;
 // El Claude de la persona: el editor lo usa para proponer el hook, elegir apoyos y describir sus fotos.
 // Se busca donde lo deja cada forma de instalarlo (la sesion que abrio el editor, la terminal, la app de escritorio, npm) y se recuerda en claude.txt.
@@ -219,6 +219,10 @@ const lista = (d, re) => (fs.existsSync(d) ? fs.readdirSync(d).filter((f) => re.
 // Python: el del entorno propio del editor si existe (asi se instala en Mac), si no el del sistema
 const PY = [process.env.FEROZ_PYTHON, path.join(DATOS, '.venv', 'bin', 'python'), path.join(DATOS, '.venv', 'Scripts', 'python.exe')].find((f) => f && fs.existsSync(f)) || (process.platform === 'win32' ? 'python' : 'python3');
 const python = (args) => spawn(PY, ['-u', path.join(RAIZ, 'tools', 'ingest.py'), ...args], { env: { ...process.env, PYTHONIOENCODING: 'utf-8', FEROZ_DATOS: DATOS } });
+// Sin el entorno que crea /feroz-editor-instalar se usa el Python del sistema, que no trae las piezas de transcripción:
+// en vez del error de Python, se le dice a la persona qué hacer.
+const SIN_PIEZAS = 'A tu computador le faltan las piezas para transcribir el video. En Claude Code escribe /feroz-editor-instalar (es una sola vez) y vuelve a subirlo.';
+const errorPython = (sal, siNada) => (/ModuleNotFoundError|No module named|ENOENT/.test(sal) ? SIN_PIEZAS : sal.trim().slice(-500) || siNada);
 const correr = (cmd, args) => new Promise((ok) => { const p = spawn(cmd, args); let s = ''; p.stderr.on('data', (c) => (s += c)); p.on('error', (e) => ok({ cod: 1, sal: String(e) })); p.on('close', (cod) => ok({ cod, sal: s })); });
 const tieneAudio = (f) => spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', f], { encoding: 'utf8' }).stdout.includes('audio');
 
@@ -300,17 +304,17 @@ function ingerir(id, videos, formato) { // una o varias tomas: se unen en el ord
     else if (sal.includes('crudo.mp4 listo')) est.fase = 'transcribir';
   });
   py.stderr.on('data', (c) => (sal += c));
-  py.on('error', (e) => { est.fase = 'error'; est.error = String(e); });
+  py.on('error', (e) => { est.fase = 'error'; est.error = errorPython(String(e), 'falló el proceso'); });
   py.on('close', async (cod) => {
-    if (cod !== 0) { est.fase = 'error'; est.error = sal.trim().slice(-500) || 'falló el proceso'; return; }
+    if (cod !== 0) { est.fase = 'error'; est.error = errorPython(sal, 'falló el proceso'); return; }
     est.fase = 'guion';
     try { await pulirGuion(d); } catch { /* sin repaso: queda la propuesta automatica */ }
     est.fase = 'cortar'; let sal2 = '';
     const py2 = python(['recortar', id]);
     py2.stdout.on('data', (c) => (sal2 += c)); py2.stderr.on('data', (c) => (sal2 += c));
-    py2.on('error', (e) => { est.fase = 'error'; est.error = String(e); });
+    py2.on('error', (e) => { est.fase = 'error'; est.error = errorPython(String(e), 'falló el corte'); });
     py2.on('close', (cod2) => {
-      if (cod2 !== 0) { est.fase = 'error'; est.error = sal2.trim().slice(-500) || 'falló el corte'; return; }
+      if (cod2 !== 0) { est.fase = 'error'; est.error = errorPython(sal2, 'falló el corte'); return; }
       fs.writeFileSync(path.join(d, 'plan.json'), JSON.stringify({ formato }, null, 1));
       for (const v of videos) fs.rmSync(v, { force: true });
       est.fase = 'listo';
@@ -346,8 +350,46 @@ async function revisar(d, nombre, esperado) {
   return R;
 }
 
+// ---------- la llave de Feroz ----------
+// El editor solo trabaja con una cuenta activa del laboratorio (llave.mjs). Se pregunta al arrancar y cada 6 horas;
+// si el laboratorio dice que la llave ya no sirve o que la cuenta está pausada, el editor se cierra en ese momento.
+// Sin internet sigue abriendo hasta 3 días después de la última comprobación buena, pero sin la clase del hook.
+const F_ACCESO = path.join(DATOS, 'acceso.json');
+const GRACIA = 3 * 24 * 3600e3, CADA = 6 * 3600e3;
+let ACCESO = { ok: false, motivo: 'comprobando', mensaje: '', email: '', conocimiento: {}, visto: 0 };
+async function revisarAcceso(llave = leerLlave()) {
+  const r = await comprobar(llave);
+  if (r.ok) {
+    ACCESO = { ...r, visto: Date.now() };
+    try { fs.mkdirSync(DATOS, { recursive: true }); fs.writeFileSync(F_ACCESO, JSON.stringify({ email: r.email, ultima: Date.now() })); } catch { /* solo lectura */ }
+  } else if (r.motivo === 'sin_conexion') {
+    const antes = leer(F_ACCESO, {});
+    ACCESO = Date.now() - (Number(antes.ultima) || 0) < GRACIA
+      ? { ok: true, email: antes.email || '', conocimiento: {}, sinConexion: true, visto: Date.now() }
+      : { ...r, conocimiento: {}, visto: Date.now() };
+  } else {
+    ACCESO = { ...r, conocimiento: {}, visto: Date.now() };
+    fs.rmSync(F_ACCESO, { force: true });
+  }
+  return ACCESO;
+}
+const primeraRevision = revisarAcceso();
+const estadoAcceso = () => ({ ok: ACCESO.ok, motivo: ACCESO.motivo || '', mensaje: ACCESO.mensaje || '', email: ACCESO.email || '', sinConexion: !!ACCESO.sinConexion, lab: urlLab() });
+
 async function api(req, res, p, url) {
   const [, , que, id, a, b] = p.split('/');
+  if (ACCESO.motivo === 'comprobando') await primeraRevision;
+  if (que === 'acceso') { if (url.searchParams.has('revisar')) await revisarAcceso(); return json(res, estadoAcceso()); }
+  if (que === 'llave' && req.method === 'POST') { // la persona pega su llave en la pantalla de bienvenida; nunca se devuelve
+    let llave = '';
+    try { llave = limpiar(JSON.parse((await cuerpo(req)).toString() || '{}').llave); } catch { /* cuerpo raro */ }
+    if (!pareceLlave(llave)) return json(res, { error: 'Eso no parece una llave de Feroz: empieza por feroz_. Cópiala del laboratorio, en Mi cuenta › Conectar con Claude Code.' }, 400);
+    const r = await revisarAcceso(llave);
+    if (!r.ok || r.sinConexion) return json(res, { error: r.mensaje || 'No pudimos comprobar la llave con Feroz. Revisa tu internet.' }, 400);
+    try { guardarLlave(urlLab(), llave); } catch { return json(res, { error: 'La llave sirve, pero no pudimos guardarla en este computador.' }, 500); }
+    return json(res, estadoAcceso());
+  }
+  if (!ACCESO.ok) return json(res, { error: ACCESO.mensaje || 'Conecta tu cuenta de Feroz para usar el editor.', acceso: estadoAcceso() }, 403);
   if (que === 'proyectos') {
     return json(res, lista(path.join(DATOS, 'proyectos'), ID).filter((x) => fs.existsSync(path.join(dirP(x), 'words.json')) && fs.existsSync(path.join(dirP(x), 'plan.json'))).map((x) => {
       const m = leer(path.join(dirP(x), 'meta.json'), {}), pl = leer(path.join(dirP(x), 'plan.json'), {});
@@ -628,8 +670,8 @@ Responde SOLO con JSON válido: una lista de índices, por ejemplo [4, 19, 33]`;
     } catch { return json(res, { error: (r.err || r.sal || 'Claude no respondió').trim().slice(-300) }, 500); }
   }
   if (que === 'hook' && req.method === 'POST') { // propone el hook de texto con el criterio de la clase, usando el Claude de la persona
-    const clase = CONOCE.map((c) => { try { return fs.readFileSync(path.join(c, 'psicologia-del-hook.md'), 'utf8') + '\n\n' + fs.readFileSync(path.join(c, 'formato-hook-texto.md'), 'utf8'); } catch { return ''; } }).find(Boolean);
-    if (!clase) return json(res, { error: 'no encuentro la clase Psicología del Hook dentro del plugin' }, 500);
+    const laClase = clase(ACCESO.conocimiento);
+    if (!laClase) return json(res, { error: ACCESO.sinConexion ? 'Para proponer el hook el editor necesita conexión con Feroz. Revisa tu internet y vuelve a intentarlo.' : 'Feroz no entregó la clase del hook. Avísale a tu mentor.' }, 500);
     const pal = (leer(path.join(d, 'words.json'), {}).palabras || []), formato = leer(path.join(d, 'plan.json'), {}).formato || 'basico';
     if (pal.length < 5) return json(res, { error: 'este reel no tiene palabras transcritas' }, 400);
     const conLista = formato === 'yapping';
@@ -640,7 +682,7 @@ Responde SOLO con JSON válido: una lista de índices, por ejemplo [4, 19, 33]`;
     const pedido = `Eres el asistente de Feroz Editor. Usa SOLO el criterio de esta clase de Feroz Content Lab; nada de fórmulas de otras fuentes.
 
 <clase>
-${clase}
+${laClase}
 </clase>
 
 Esto fue lo que la persona dijo en su reel${conLista ? ' (cada palabra lleva delante su índice)' : ''}:
@@ -692,7 +734,7 @@ Responde SOLO con JSON válido, sin texto antes ni después y sin bloque de cód
       const py = python(['recortar', id]);
       let sal = ''; py.stdout.on('data', (c) => (sal += c)); py.stderr.on('data', (c) => (sal += c));
       const cod = await new Promise((ok) => { py.on('close', ok); py.on('error', (e) => { sal += e; ok(1); }); });
-      return cod === 0 ? json(res, { ok: 1 }) : json(res, { error: sal.trim().slice(-600) || 'falló el corte' }, 500);
+      return cod === 0 ? json(res, { ok: 1 }) : json(res, { error: errorPython(sal, 'falló el corte') }, 500);
     } finally { cortando.delete(id); }
   }
   if (['img', 'medio'].includes(que) && /^\d\d$/.test(a || '') && ['PUT', 'DELETE'].includes(req.method)) {
@@ -778,4 +820,4 @@ http.createServer(async (req, res) => {
     if (carpeta) return estatico(req, res, path.join(DATOS, p), path.join(DATOS, carpeta));
     estatico(req, res, path.join(APP, p === '/' ? 'index.html' : p), APP); // la interfaz: solo editor/app, no el resto del programa
   } catch (e) { console.error(e); json(res, { error: String(e) }, 500); }
-}).listen(PUERTO, '127.0.0.1', () => { fs.mkdirSync(path.join(DATOS, 'proyectos'), { recursive: true }); fs.mkdirSync(CANCIONES, { recursive: true }); setTimeout(escanear, 3000); setInterval(escanear, 600000); console.log(`Feroz Editor en http://localhost:${PUERTO} (datos en ${DATOS})`); });
+}).listen(PUERTO, '127.0.0.1', () => { fs.mkdirSync(path.join(DATOS, 'proyectos'), { recursive: true }); fs.mkdirSync(CANCIONES, { recursive: true }); setTimeout(escanear, 3000); setInterval(escanear, 600000); setInterval(() => revisarAcceso(), CADA).unref(); console.log(`Feroz Editor en http://localhost:${PUERTO} (datos en ${DATOS})`); });

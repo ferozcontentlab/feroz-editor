@@ -6,7 +6,7 @@ Funciona en **Mac** y **Windows**. No funciona en celulares (Android o iPhone): 
 
 ## Instalarlo
 
-Necesitas [Claude Code](https://claude.com/claude-code) (app de escritorio, pestaña Code, o la terminal).
+Necesitas [Claude Code](https://claude.com/claude-code) (app de escritorio, pestaña Code, o la terminal) y una **cuenta activa de Feroz Content Lab**: el editor pide tu llave del laboratorio (Mi cuenta › Conectar con Claude Code) la primera vez que lo abres.
 
 ```
 /plugin marketplace add ferozcontentlab/feroz-editor
@@ -46,6 +46,8 @@ El hook, la elección de apoyos y las palabras clave usan tu propio Claude (el c
 
 Todavía no: proyecto de CapCut, prueba de encuadre antes de grabar, carruseles.
 
+**Novedades de la 0.10.0:** el editor solo abre con una cuenta activa del laboratorio: pide la llave de Mi cuenta › Conectar con Claude Code y la comprueba cada 6 horas (sin internet sigue abriendo hasta 3 días). La clase Psicología del Hook ya no vive en este repo: el laboratorio se la entrega al editor con esa llave.
+
 **Novedades de la 0.9.1:** el editor solo atiende a su propia página y a la terminal; otra web abierta en tu navegador ya no puede usarlo, leer tus videos ni cambiar el Claude que usa. La búsqueda en Pinterest viene apagada.
 
 ## Para desarrollar
@@ -58,7 +60,7 @@ Todo el código está en [`plugins/feroz-editor/`](plugins/feroz-editor):
 | `editor/app/` | Interfaz. `motor.js` dibuja cada formato sobre el video; `app.js` son las pantallas y la línea de tiempo |
 | `editor/tools/ingest.py` | Transcripción (faster-whisper), propuesta de corte y recorte de la persona (mediapipe) |
 | `skills/` | Los tres comandos del plugin |
-| `conocimiento/` | El criterio de FCL que usa `/feroz-hook` |
+| `editor/llave.mjs` | La llave de Feroz: el editor solo abre con una cuenta activa del laboratorio, que además le entrega la clase Psicología del Hook (vive en el laboratorio, no aquí) |
 
 Para probar cambios sin reinstalar el plugin:
 
@@ -67,5 +69,7 @@ FEROZ_DATOS=~/FerozEditor node plugins/feroz-editor/editor/servidor.mjs
 ```
 
 y abre `http://localhost:4320`. En Windows (PowerShell): `$env:FEROZ_DATOS="$env:USERPROFILE\FerozEditor"; node plugins\feroz-editor\editor\servidor.mjs`.
+
+Usa tu propia llave del laboratorio: el editor te la pide al abrir. Para la clase del hook, edítala en el laboratorio (`backend/data/editor/conocimiento/` de feroz-app); aquí ya no está. Para probar contra una copia local del laboratorio, arranca el editor con `FEROZ_URL=http://localhost:8090`.
 
 La idea de fondo: **Claude decide qué va** (hook, puntos, apoyos: queda en `plan.json` de cada reel) y **una plantilla fija por formato decide cómo se ve** (`motor.js`). Las medidas de cada plantilla y de dónde salieron están en [`docs/`](docs).
