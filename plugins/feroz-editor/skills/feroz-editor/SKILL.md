@@ -18,8 +18,11 @@ Habla en español, simple.
 3. Abre `http://localhost:4320` en el navegador (Mac `open`, Windows `start`). Recomienda Chrome o Edge.
 4. Dile en dos líneas cómo se usa: arriba elige **Asistente de rodaje** (cómo grabar cada formato) o **Editor**; en el Editor elige formato, sube lo que grabó, revisa el corte, edita y exporta.
 
+## Si el editor pide la llave de Feroz
+El editor solo abre para miembros activos del laboratorio. Si muestra «Conecta tu cuenta de Feroz», la persona pega ahí la llave que crea en el laboratorio, en **Mi cuenta › Conectar con Claude Code** (paso 4 de `feroz-editor-instalar`). Si dice que su acceso está pausado por un pago, explícaselo en simple: no hay forma de saltarlo y el editor vuelve a abrir solo cuando se renueve.
+
 ## Si el editor dice que no encuentra a Claude o que falta iniciar sesión
-Pasa cuando la persona solo usa la app de escritorio, o cuando su sesión venció. No le propongas el hook por el chat como arreglo: corre el paso 5 de la skill `feroz-editor-instalar` (conectar el editor con su Claude) y pídele que vuelva a darle al botón en el editor.
+Pasa cuando la persona solo usa la app de escritorio, o cuando su sesión venció. No le propongas el hook por el chat como arreglo: corre el paso 6 de la skill `feroz-editor-instalar` (conectar el editor con su Claude) y pídele que vuelva a darle al botón en el editor.
 
 ## Mientras edita
 - El MP4 queda en `~/FerozEditor/proyectos/<reel>/export/`.

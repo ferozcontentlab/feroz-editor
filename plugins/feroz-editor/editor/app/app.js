@@ -1232,6 +1232,47 @@ document.addEventListener('keydown', (e) => {
   if (e.key === ' ' && M.listo && lienzo.isConnected) { e.preventDefault(); M.v.paused ? M.v.play() : M.v.pause(); }
 });
 
+// ---------- la llave de Feroz ----------
+// Sin una cuenta activa del laboratorio el servidor no atiende (responde 403 con { acceso }): aquí se pide la llave.
+// Si deja de servir con el editor abierto (se borró o falta un pago), cualquier respuesta lo avisa y sale esta pantalla.
+const fetchServidor = window.fetch.bind(window);
+let velo = null, alConectar = null;
+window.fetch = async (...x) => {
+  const r = await fetchServidor(...x);
+  if (r.status === 403 && String(x[0]).startsWith('/api/')) { const c = await r.clone().json().catch(() => null); if (c?.acceso) pedirLlave(c.acceso); }
+  return r;
+};
+const acceso = (revisar) => fetchServidor('/api/acceso' + (revisar ? '?revisar=1' : '')).then((r) => r.json()).catch(() => ({ ok: false, mensaje: 'No pudimos hablar con el editor. Vuelve a abrirlo desde Claude Code con /feroz-editor.' }));
+function pedirLlave(a) {
+  const cuenta = `${a.lab || 'https://lab.ferozcontentlab.com'}/perfil#claude-code`;
+  const texto = a.motivo && a.motivo !== 'sin_llave' ? a.mensaje : 'El editor es parte de Feroz Content Lab. Para abrirlo, conecta tu cuenta con tu llave del laboratorio: la misma que usas para crear historias y carruseles con Claude Code.';
+  velo?.remove();
+  velo = h(`<div class="llave-velo" role="dialog" aria-modal="true" aria-labelledby="llave-t"><form class="llave-caja">
+    <h2 id="llave-t">Conecta tu cuenta de Feroz</h2>
+    <p class="llave-msj">${esc(texto)}</p>
+    <ol>
+      <li>Entra al laboratorio, en <a href="${esc(cuenta)}" target="_blank" rel="noreferrer">Mi cuenta › Conectar con Claude Code</a>.</li>
+      <li>Crea una llave con el nombre de este computador y cópiala.</li>
+      <li>Pégala aquí. Se guarda en este computador: no la vuelves a pedir.</li>
+    </ol>
+    <label>Tu llave<input name="llave" type="password" autocomplete="off" spellcheck="false" placeholder="feroz_…" required></label>
+    <p class="llave-error" role="alert"></p>
+    <div class="llave-botones"><button class="btn main" type="submit">Conectar</button><button class="btn" type="button" data-revisar>Volver a revisar</button></div>
+  </form></div>`);
+  const f = $('form', velo), err = $('.llave-error', velo);
+  const listo = (e) => { velo.remove(); velo = null; if (alConectar) { const ok = alConectar; alConectar = null; ok(e); } else location.reload(); };
+  f.onsubmit = async (e) => {
+    e.preventDefault(); err.textContent = ''; f.querySelectorAll('button').forEach((b) => (b.disabled = true));
+    const r = await fetchServidor('/api/llave', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ llave: f.llave.value }) }).then((x) => x.json()).catch(() => ({ error: 'No pudimos hablar con el editor.' }));
+    f.querySelectorAll('button').forEach((b) => (b.disabled = false));
+    if (r.ok) listo(r); else { err.textContent = r.error || 'No se pudo conectar.'; f.llave.select(); }
+  };
+  $('[data-revisar]', velo).onclick = async () => { const r = await acceso(true); if (r.ok) listo(r); else { $('.llave-msj', velo).textContent = r.mensaje || texto; err.textContent = 'Todavía no está activa.'; } };
+  document.body.append(velo); f.llave.focus();
+}
+const primero = await acceso();
+if (!primero.ok) await new Promise((ok) => { alConectar = ok; pedirLlave(primero); });
+
 await listar(); await cargaFuentes();
 const inicial = new URLSearchParams(location.search).get('p');
 if (inicial) { try { await abrir(inicial); paso = 4; vistos.add(4); } catch { history.replaceState(null, '', location.pathname); } }
