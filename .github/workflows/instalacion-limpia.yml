@@ -1,0 +1,94 @@
+# Prueba temporal: instala el Feroz Editor publicado en computadores que nunca lo han tenido.
+# Solo corre en esta rama. No usa claves, no publica nada y no cambia el plugin.
+name: Instalación limpia
+
+on:
+  push:
+    branches: [prueba/instalacion-limpia]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Lo que ya traía el equipo
+        shell: pwsh
+        run: |
+          Get-Command node, ffmpeg, python, py, winget, claude -ErrorAction SilentlyContinue | Format-Table Name, Source -AutoSize | Out-String -Width 200
+          exit 0
+      - name: Programas (winget, como dice la guía)
+        shell: pwsh
+        run: |
+          winget --version
+          foreach ($id in 'OpenJS.NodeJS.LTS', 'Gyan.FFmpeg', 'Python.Python.3.12') {
+            $t = Get-Date
+            winget install -e --id $id --source winget --accept-source-agreements --accept-package-agreements --disable-interactivity | Select-Object -Last 6
+            "== $id salida $LASTEXITCODE en $([int]((Get-Date) - $t).TotalSeconds) s"
+          }
+          exit 0
+      - name: Claude Code y plugin
+        shell: pwsh
+        run: |
+          irm https://claude.ai/install.ps1 | iex
+          $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
+          claude --version
+          claude plugin marketplace add ferozcontentlab/feroz-editor
+          if ($LASTEXITCODE) { exit 1 }
+          claude plugin install feroz-editor@feroz-content-lab-editor
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Seguir la guía y preparar un video
+        shell: pwsh
+        env:
+          EQUIPO: Windows
+        run: |
+          # Como al cerrar y volver a abrir Claude: solo lo que quedó instalado, sin los atajos del equipo de GitHub.
+          $env:Path = ([Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')) -split ';' | Where-Object { $_ -and $_ -notmatch 'hostedtoolcache|chocolatey|mingw|msys|Strawberry' } | Join-String -Separator ';'
+          Get-Command node, ffmpeg, python, py -ErrorAction SilentlyContinue | Format-Table Name, Source -AutoSize | Out-String -Width 200
+          $plugin = (Get-ChildItem "$env:USERPROFILE\.claude\plugins\cache\feroz-content-lab-editor\feroz-editor" -Directory | Select-Object -First 1).FullName
+          "Plugin: $plugin"
+          node pruebas\instalacion\prueba.mjs $plugin pruebas\instalacion\video.mp4
+          exit $LASTEXITCODE
+
+  mac:
+    name: ${{ matrix.nombre }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nombre: Mac con chip Apple, equipo: macos-latest }
+          - { nombre: Mac con chip Intel, equipo: macos-15-intel }
+    runs-on: ${{ matrix.equipo }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Lo que ya traía el equipo
+        run: sw_vers; which -a node ffmpeg python3.12 brew claude || true
+      - name: Programas (Homebrew, como dice la guía)
+        run: |
+          for p in node ffmpeg python@3.12; do
+            t=$(date +%s); brew install $p 2>&1 | tail -6; echo "== $p salida ${PIPESTATUS[0]} en $(( $(date +%s) - t )) s"
+          done
+          which -a node ffmpeg python3.12
+      - name: Claude Code y plugin
+        run: |
+          curl -fsSL https://claude.ai/install.sh | bash
+          export PATH="$HOME/.local/bin:$PATH"
+          claude --version
+          claude plugin marketplace add ferozcontentlab/feroz-editor
+          claude plugin install feroz-editor@feroz-content-lab-editor
+      - name: Seguir la guía y preparar un video
+        env:
+          EQUIPO: ${{ matrix.nombre }}
+        run: |
+          plugin=$(ls -d "$HOME/.claude/plugins/cache/feroz-content-lab-editor/feroz-editor/"* | head -1)
+          echo "Plugin: $plugin"
+          node pruebas/instalacion/prueba.mjs "$plugin" pruebas/instalacion/video.mp4
