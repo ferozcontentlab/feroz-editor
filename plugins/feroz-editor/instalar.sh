@@ -54,5 +54,8 @@ paso 5 "Revisando que todo funcione"
 "$PY" -c 'import faster_whisper, av, numpy' 2>/dev/null || fallo "no cargaron las piezas de transcripcion."
 "$PY" -c 'import mediapipe, cv2' 2>/dev/null || fallo "no cargaron las piezas de recorte."
 "$BIN/uv" cache clean --quiet || true
+# si quedo abierto uno de antes, se cierra (salvo que este trabajando en un video)
+[ -n "${FEROZ_SIN_REGISTRO:-}" ] || curl -fsS -m 3 -o /dev/null -X POST http://localhost:4320/api/cerrar 2>/dev/null || true
+FEROZ_DATOS="$DATOS" /bin/bash "$AQUI/icono/instalar-icono.sh"
 echo "$UV_VERSION" > "$PROG/listo"
 printf '\nLISTO: Feroz Editor quedo instalado en %s\n' "$DATOS"

@@ -386,6 +386,10 @@ const estadoAcceso = () => ({ ok: ACCESO.ok, motivo: ACCESO.motivo || '', mensaj
 async function api(req, res, p, url) {
   const [, , que, id, a, b] = p.split('/');
   if (ACCESO.motivo === 'comprobando') await primeraRevision;
+  if (que === 'cerrar' && req.method === 'POST') { // el instalador cierra el editor viejo antes de dejar el nuevo; si esta trabajando, no
+    if (renders.size || cortando.size || [...ingestas.values()].some((e) => !['listo', 'error'].includes(e.fase))) return json(res, { error: 'el editor está trabajando en un video' }, 409);
+    json(res, { ok: 1 }); setTimeout(() => process.exit(0), 200); return;
+  }
   if (que === 'acceso') { if (url.searchParams.has('revisar')) await revisarAcceso(); return json(res, estadoAcceso()); }
   if (que === 'llave' && req.method === 'POST') { // la persona pega su llave en la pantalla de bienvenida; nunca se devuelve
     let llave = '';

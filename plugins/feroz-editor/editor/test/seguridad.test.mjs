@@ -342,3 +342,10 @@ test('sin las piezas de transcripción, el error dice en simple que corra /feroz
     });
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
+
+// ---------- /api/cerrar ----------
+test('/api/cerrar: una pagina ajena no puede cerrar el editor', async () => {
+  const r = await pedir(S.puerto, '/api/cerrar', { method: 'POST', headers: { origin: 'https://pagina-maliciosa.example', 'sec-fetch-site': 'cross-site' } });
+  assert.equal(r.status, 403);
+  assert.equal((await pedir(S.puerto, '/api/acceso')).status, 200);
+});
