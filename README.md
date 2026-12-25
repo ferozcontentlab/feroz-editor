@@ -13,7 +13,7 @@ Necesitas [Claude Code](https://claude.com/claude-code) (app de escritorio, pest
 /plugin install feroz-editor@feroz-content-lab-editor
 ```
 
-Reinicia Claude Code y escribe `/feroz-editor-instalar`: revisa e instala lo que falte (Node, FFmpeg y Python con la transcripción) y crea tu carpeta `FerozEditor`.
+Reinicia Claude Code y escribe `/feroz-editor-instalar`: un solo instalador deja todo (Node, FFmpeg, Python y la transcripción) en tu carpeta `FerozEditor`, sin Homebrew y sin pedir la contraseña del computador.
 
 Si prefieres bajarlo como ZIP, sigue [INSTALAR.md](INSTALAR.md).
 
@@ -45,6 +45,8 @@ Si prefieres bajarlo como ZIP, sigue [INSTALAR.md](INSTALAR.md).
 El hook, la elección de apoyos y las palabras clave usan tu propio Claude (el comando `claude` de Claude Code). Si enciendes Pinterest, las imágenes que el editor baja de ahí son de terceros: revisa que puedas usarlas antes de publicar.
 
 Todavía no: proyecto de CapCut, prueba de encuadre antes de grabar, carruseles.
+
+**Novedades de la 0.11.0:** un solo instalador para Mac y Windows (`instalar.sh`, `instalar.ps1`) con versiones fijas; el corte automático ya no quita contrastes como «no es esto, es esto otro»; `scripts/empacar.sh` arma el ZIP que se sube en Plugins › Subir plugin.
 
 **Novedades de la 0.10.0:** el editor solo abre con una cuenta activa del laboratorio: pide la llave de Mi cuenta › Conectar con Claude Code y la comprueba cada 6 horas (sin internet sigue abriendo hasta 3 días). La clase Psicología del Hook ya no vive en este repo: el laboratorio se la entrega al editor con esa llave.
 

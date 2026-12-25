@@ -332,8 +332,9 @@ test('sin las piezas de transcripción, el error dice en simple que corra /feroz
   try {
     await usar({ entorno: { FEROZ_PYTHON: py } }, async (T) => {
       const r = await pedir(T.puerto, '/api/subir/reel1?formato=basico&nombre=toma.mp4', { method: 'PUT', headers: { 'content-type': 'video/mp4' }, body: fs.readFileSync(video) });
-      assert.equal(r.status, 200, r.texto);
       let e = {};
+      if (r.status === 400) e = { fase: 'error', ...json(r) }; // sin ffprobe en el computador se avisa desde la subida
+      else assert.equal(r.status, 200, r.texto);
       for (let i = 0; i < 50 && e.fase !== 'error'; i++) { await new Promise((ok) => setTimeout(ok, 100)); e = json(await pedir(T.puerto, '/api/estado/reel1')); }
       assert.equal(e.fase, 'error');
       assert.match(e.error, /\/feroz-editor-instalar/);

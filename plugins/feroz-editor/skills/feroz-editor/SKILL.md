@@ -13,8 +13,8 @@ Habla en español, simple.
 1. Revisa que el computador esté preparado: tiene que existir el Python del editor, `~/FerozEditor/.venv/bin/python` (Windows: `%USERPROFILE%\FerozEditor\.venv\Scripts\python.exe`). Si no existe, el editor abre pero no puede transcribir ningún video: corre primero la skill `feroz-editor-instalar` y vuelve aquí cuando termine.
 2. Mira si ya está abierto: pide `http://localhost:4320/api/acceso`. Si responde, no arranques otro.
 3. Si no responde, arráncalo **en segundo plano** (tiene que seguir corriendo mientras la persona edita):
-   - Mac: `FEROZ_DATOS="$HOME/FerozEditor" node "<plugin>/editor/servidor.mjs"`
-   - Windows (PowerShell): `$env:FEROZ_DATOS="$env:USERPROFILE\FerozEditor"; node "<plugin>\editor\servidor.mjs"`
+   - Mac: `bash "<plugin>/abrir.sh"`
+   - Windows: `powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin>\abrir.ps1"`
    Si falla porque falta Node, corre la skill `feroz-editor-instalar`.
 4. Abre `http://localhost:4320` en el navegador (Mac `open`, Windows `start`). Recomienda Chrome o Edge.
 5. Dile en dos líneas cómo se usa: arriba elige **Asistente de rodaje** (cómo grabar cada formato) o **Editor**; en el Editor elige formato, sube lo que grabó, revisa el corte, edita y exporta.

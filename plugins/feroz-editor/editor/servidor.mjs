@@ -12,6 +12,9 @@ import { leerLlave, guardarLlave, comprobar, clase, urlLab, limpiar, pareceLlave
 const RAIZ = path.dirname(fileURLToPath(import.meta.url));
 const CASA = path.join(os.homedir(), 'FerozEditor');
 const DATOS = process.env.FEROZ_DATOS ? path.resolve(process.env.FEROZ_DATOS) : fs.existsSync(path.join(CASA, 'proyectos')) ? CASA : RAIZ; // donde viven los proyectos y las canciones
+// Los programas que deja el instalador unico (instalar.sh / instalar.ps1) van primero que los del computador
+const PROGRAMAS = path.join(DATOS, 'programas', 'bin');
+if (fs.existsSync(PROGRAMAS)) { const k = Object.keys(process.env).find((x) => x.toUpperCase() === 'PATH') || 'PATH'; process.env[k] = PROGRAMAS + path.delimiter + (process.env[k] || ''); }
 const PUERTO = Number(process.env.PORT || 4320);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.ttf': 'font/ttf', '.otf': 'font/otf', '.woff2': 'font/woff2', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
@@ -148,7 +151,7 @@ async function escanear() { // busca archivos nuevos en las carpetas señaladas 
         const carp = path.basename(path.dirname(f));
         if (FOTO.test(f)) { const hu = huella(f); if (vistas.has(hu)) continue; vistas.add(hu); I[n] = { ruta: f, tipo: 'foto', carp, hu }; const b = deBanco(f); if (b) Object.assign(I[n], { propio: 1, lugar: b.lugar, momento: b.momento, cat: b.lugar.slice(0, 40) }); }
         else {
-          const r = await suave('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height:stream_side_data=rotation:format=duration', '-of', 'json', f]);
+          const r = await suave(...sonda(['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height:stream_side_data=rotation:format=duration', '-of', 'json', f]));
           try { const j = JSON.parse(r.sal), s = j.streams[0], rot = Math.abs(Number(s.side_data_list?.[0]?.rotation || 0)), gira = rot === 90 || rot === 270; I[n] = { ruta: f, tipo: 'clip', carp, w: gira ? s.height : s.width, h: gira ? s.width : s.height, dur: Math.round(Number(j.format.duration) * 10) / 10 }; } catch { continue; }
           const b = deBanco(f); if (b) Object.assign(I[n], { propio: 1, lugar: b.lugar, momento: b.momento, cat: b.lugar.slice(0, 40) });
         }
@@ -218,13 +221,17 @@ const dirP = (id) => path.join(DATOS, 'proyectos', id);
 const lista = (d, re) => (fs.existsSync(d) ? fs.readdirSync(d).filter((f) => re.test(f)).sort() : []);
 // Python: el del entorno propio del editor si existe (asi se instala en Mac), si no el del sistema
 const PY = [process.env.FEROZ_PYTHON, path.join(DATOS, '.venv', 'bin', 'python'), path.join(DATOS, '.venv', 'Scripts', 'python.exe')].find((f) => f && fs.existsSync(f)) || (process.platform === 'win32' ? 'python' : 'python3');
+// Sin ffprobe en el computador, responde tools/sonda.py con las piezas de Python que ya estan instaladas
+const HAY_FFPROBE = !spawnSync('ffprobe', ['-version'], { stdio: 'ignore' }).error;
+const sonda = (args) => (HAY_FFPROBE ? ['ffprobe', args] : [PY, [path.join(RAIZ, 'tools', 'sonda.py'), ...args]]);
 const python = (args) => spawn(PY, ['-u', path.join(RAIZ, 'tools', 'ingest.py'), ...args], { env: { ...process.env, PYTHONIOENCODING: 'utf-8', FEROZ_DATOS: DATOS } });
 // Sin el entorno que crea /feroz-editor-instalar se usa el Python del sistema, que no trae las piezas de transcripción:
 // en vez del error de Python, se le dice a la persona qué hacer.
 const SIN_PIEZAS = 'A tu computador le faltan las piezas para transcribir el video. En Claude Code escribe /feroz-editor-instalar (es una sola vez) y vuelve a subirlo.';
+const faltanPiezas = () => !HAY_FFPROBE && spawnSync(PY, ['-c', 'import av'], { stdio: 'ignore' }).status !== 0; // sin ffprobe ni piezas no se puede ni medir el video
 const errorPython = (sal, siNada) => (/ModuleNotFoundError|No module named|ENOENT/.test(sal) ? SIN_PIEZAS : sal.trim().slice(-500) || siNada);
 const correr = (cmd, args) => new Promise((ok) => { const p = spawn(cmd, args); let s = ''; p.stderr.on('data', (c) => (s += c)); p.on('error', (e) => ok({ cod: 1, sal: String(e) })); p.on('close', (cod) => ok({ cod, sal: s })); });
-const tieneAudio = (f) => spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', f], { encoding: 'utf8' }).stdout.includes('audio');
+const tieneAudio = (f) => spawnSync(...sonda(['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', f]), { encoding: 'utf8' }).stdout.includes('audio');
 
 const dentroDe = (base, archivo) => { const rel = path.relative(base, archivo); return rel !== '' && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel); }; // dentro de la carpeta, no al lado
 const APP = path.join(RAIZ, 'app');
@@ -244,7 +251,7 @@ function estatico(req, res, archivo, base) { // base: la unica carpeta de donde 
 }
 
 function medidas(video) { // ancho, alto (ya girado) y duracion de un video
-  const r = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,r_frame_rate:stream_side_data=rotation:format=duration', '-of', 'json', video], { encoding: 'utf8' });
+  const r = spawnSync(...sonda(['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,r_frame_rate:stream_side_data=rotation:format=duration', '-of', 'json', video]), { encoding: 'utf8' });
   try {
     const j = JSON.parse(r.stdout), s = j.streams[0], rot = Math.abs(Number(s.side_data_list?.[0]?.rotation || 0));
     const [w, h] = rot === 90 || rot === 270 ? [s.height, s.width] : [s.width, s.height];
@@ -270,7 +277,7 @@ Haz dos cosas, con cuidado y sin inventar:
 2. "quitar": rangos [desde, hasta] (números inclusive) de palabras que sobran en el video final:
 - Intentos repetidos: la persona empieza una frase, se equivoca y la vuelve a decir. Quita los intentos fallidos y deja el último completo.
 - Comentarios para sí misma o para quien graba, fuera del guion ("eso quedó mal", "otra vez", "espera", "eso está muy separado pero bueno").
-No quites repeticiones dichas a propósito (énfasis, enumeraciones) ni recortes el contenido. Lo que quede debe leerse de corrido.
+No quites repeticiones dichas a propósito (énfasis, enumeraciones, contrastes como "no es esto, es esto otro") ni recortes el contenido. Lo que quede debe leerse de corrido.
 
 Responde SOLO con JSON válido, sin texto antes ni después: {"corregir":[{"i":0,"w":""}],"quitar":[[0,0]]}`;
   const r = await preguntar(pedido); if (r.falta || r.cod !== 0) return;
@@ -476,7 +483,7 @@ async function api(req, res, p, url) {
     const video = path.join(d, `_subida${parte}${ext}`);
     await pipeline(req, fs.createWriteStream(video));
     const m = medidas(video);
-    if (!m) { fs.rmSync(video, { force: true }); return json(res, { error: 'No se pudo leer el video.' }, 400); }
+    if (!m) { fs.rmSync(video, { force: true }); return json(res, { error: (faltanPiezas() ? SIN_PIEZAS : 'No se pudo leer el video.') }, 400); }
     if (parte === 0) fs.writeFileSync(path.join(d, 'subida.json'), JSON.stringify({ nombre: url.searchParams.get('nombre') || '', tomas: total, ...m }, null, 1));
     if (parte === total - 1) ingerir(id, lista(d, /^_subida\d+\./).sort((x, y) => parseInt(x.slice(7)) - parseInt(y.slice(7))).map((f) => path.join(d, f)), formato);
     return json(res, { ok: 1, ...m });
