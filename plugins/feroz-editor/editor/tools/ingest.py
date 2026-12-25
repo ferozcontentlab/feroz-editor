@@ -19,6 +19,7 @@
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import urllib.request
@@ -78,15 +79,27 @@ def cmd_scan(a):
     print(" ".join(f"{p['w']}@{p['t0']:.2f}" for p in palabras))
 
 
+def modelo_segmentacion():
+    if not os.path.exists(MODELO_SEG):
+        os.makedirs(os.path.dirname(MODELO_SEG), exist_ok=True)
+        print("descargando modelo de segmentacion (Google MediaPipe)...")
+        urllib.request.urlretrieve(URL_SEG, MODELO_SEG + ".tmp")
+        os.replace(MODELO_SEG + ".tmp", MODELO_SEG)
+
+
+def bajar_modelos(a):
+    """Deja bajados los modelos al instalar, para que el primer video no espere."""
+    from faster_whisper import download_model
+    download_model("small")
+    modelo_segmentacion()
+
+
 def mascara_y_cabeza(src, sbs):
     import cv2
     import numpy as np
     import mediapipe as mp
 
-    if not os.path.exists(MODELO_SEG):
-        os.makedirs(os.path.dirname(MODELO_SEG), exist_ok=True)
-        print("descargando modelo de segmentacion (Google MediaPipe)...")
-        urllib.request.urlretrieve(URL_SEG, MODELO_SEG)
+    modelo_segmentacion()
 
     BaseOptions = mp.tasks.BaseOptions
     V = mp.tasks.vision
@@ -165,7 +178,8 @@ def escribir(f, dato):
 
 
 def duracion(video):
-    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", video],
+    sonda = ["ffprobe"] if shutil.which("ffprobe") else [sys.executable, os.path.join(RAIZ, "tools", "sonda.py")]
+    r = subprocess.run([*sonda, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", video],
                        capture_output=True)
     return float(r.stdout.decode().strip())
 
@@ -534,5 +548,6 @@ if __name__ == "__main__":
     r.add_argument("id")
     r.add_argument("--auto", action="store_true", help="vuelve a la propuesta automatica de corte")
     sp.add_parser("mapa").add_argument("id")
+    sp.add_parser("modelos")
     a = p.parse_args()
-    {"scan": cmd_scan, "build": cmd_build, "recortar": cmd_recortar, "mapa": cmd_mapa}[a.cmd](a)
+    {"scan": cmd_scan, "build": cmd_build, "recortar": cmd_recortar, "mapa": cmd_mapa, "modelos": bajar_modelos}[a.cmd](a)
