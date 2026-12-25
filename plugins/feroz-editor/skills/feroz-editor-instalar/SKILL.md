@@ -20,7 +20,7 @@ Es un solo programa que lo hace todo (Python, Node, FFmpeg, transcripción y rec
 
 Terminó bien si la última línea empieza por `LISTO:`. Si sale `ERROR:`, explícalo en simple y vuelve a correrlo: sigue desde donde iba.
 
-No instales Homebrew, winget, Xcode ni nada por fuera del instalador, y no uses el `python3` ni el `git` del Mac: hacen salir una ventana de Apple que confunde. **Nunca pidas la contraseña del computador**; si la persona la escribe en el chat, dile que la cambie.
+No instales Homebrew, winget, Xcode ni nada por fuera del instalador, y no uses el `python3` ni el `git` del Mac: hacen salir una ventana de Apple que confunde. Si a la persona le sale una ventana «Install Command Line Developer Tools», que le dé **Cancelar**: no hace falta. **Nunca pidas la contraseña del computador**; si la persona la escribe en el chat, dile que la cambie.
 
 ## 3. Abre el editor
 Ábrelo como explica la skill `feroz-editor`, antes de conectar la cuenta. Para los comandos de abajo, `node` es `~/FerozEditor/programas/bin/node` (Windows: `%USERPROFILE%\FerozEditor\programas\bin\node.exe`).

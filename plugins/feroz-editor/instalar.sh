@@ -31,7 +31,11 @@ if [ "$("$BIN/uv" --version 2>/dev/null | awk '{print $2}')" != "$UV_VERSION" ];
 fi
 
 paso 2 "Instalando Python"
-"$BIN/uv" python install 3.12 --no-bin --quiet
+# uv ajusta Python con install_name_tool, que solo sirve para programar. En un Mac sin las herramientas
+# de Apple eso abre una ventana que pide instalarlas: se reemplaza por uno vacio solo en este paso.
+SIN_APPLE="$(mktemp -d)"; printf '#!/bin/sh\nexit 0\n' > "$SIN_APPLE/install_name_tool"; chmod +x "$SIN_APPLE/install_name_tool"
+PATH="$SIN_APPLE:$PATH" "$BIN/uv" python install 3.12 --no-bin --quiet
+rm -rf "$SIN_APPLE"
 if ! "$PY" -c 'import sys; sys.exit(sys.version_info[:2] != (3, 12))' 2>/dev/null; then
   "$BIN/uv" venv --quiet --clear --python 3.12 "$DATOS/.venv"
 fi
