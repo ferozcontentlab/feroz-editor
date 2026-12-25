@@ -1,0 +1,87 @@
+# Prueba temporal del instalador unico en computadores que nunca han tenido el editor.
+# Solo corre en esta rama. No usa claves, no publica nada.
+name: Instalador único
+
+on:
+  push:
+    branches: [prueba/instalador-unico]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows · ${{ matrix.nombre }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nombre: carpeta normal, datos: 'C:\Users\runneradmin\FerozEditor' }
+          - { nombre: carpeta con espacio y tilde, datos: 'C:\Pruebas\José Peña\FerozEditor' }
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      FEROZ_DATOS: ${{ matrix.datos }}
+      PRUEBA_DATOS: ${{ matrix.datos }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # powershell es el que trae Windows (5.1), el mismo que usa la guia
+      - name: Instalar, solo con lo que trae Windows
+        shell: powershell
+        run: |
+          $env:Path = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
+          $t = Get-Date
+          powershell -NoProfile -ExecutionPolicy Bypass -File "plugins\feroz-editor\instalar.ps1"
+          if ($LASTEXITCODE) { exit 1 }
+          "== primera vez: $([int]((Get-Date) - $t).TotalSeconds) s"
+          $t = Get-Date
+          powershell -NoProfile -ExecutionPolicy Bypass -File "plugins\feroz-editor\instalar.ps1"
+          if ($LASTEXITCODE) { exit 1 }
+          "== segunda vez: $([int]((Get-Date) - $t).TotalSeconds) s"
+          "== pesa $([int]((Get-ChildItem $env:FEROZ_DATOS -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)) MB"
+      - name: Abrir como lo abre la guia
+        shell: powershell
+        run: |
+          $env:Path = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
+          $p = Start-Process powershell -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File "plugins\feroz-editor\abrir.ps1"' -PassThru -WindowStyle Hidden
+          $ok = $false
+          for ($i = 0; $i -lt 30 -and -not $ok; $i++) { Start-Sleep 1; try { $ok = (Invoke-WebRequest -UseBasicParsing http://localhost:4320/).StatusCode -eq 200 } catch {} }
+          taskkill /T /F /PID $p.Id | Out-Null
+          "abre: $ok"; if (-not $ok) { exit 1 }
+      - name: Preparar un video
+        shell: powershell
+        env:
+          EQUIPO: Windows, ${{ matrix.nombre }}
+        run: |
+          $env:Path = "$env:FEROZ_DATOS\programas\bin;$env:SystemRoot\System32;$env:SystemRoot"
+          node pruebas\instalacion\prueba.mjs plugins\feroz-editor pruebas\instalacion\video.mp4
+          exit $LASTEXITCODE
+
+  mac:
+    name: ${{ matrix.nombre }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nombre: Mac con chip Apple, equipo: macos-latest }
+          - { nombre: Mac con chip Intel, equipo: macos-15-intel }
+    runs-on: ${{ matrix.equipo }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Instalar, solo con lo que trae el Mac
+        run: |
+          export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+          time bash plugins/feroz-editor/instalar.sh
+          time bash plugins/feroz-editor/instalar.sh
+          du -sh "$HOME/FerozEditor"
+      - name: Preparar un video
+        env:
+          EQUIPO: ${{ matrix.nombre }}
+        run: |
+          export PATH="$HOME/FerozEditor/programas/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+          node pruebas/instalacion/prueba.mjs plugins/feroz-editor pruebas/instalacion/video.mp4
