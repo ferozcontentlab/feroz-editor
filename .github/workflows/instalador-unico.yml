@@ -41,6 +41,22 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           "== segunda vez: $([int]((Get-Date) - $t).TotalSeconds) s"
           "== pesa $([int]((Get-ChildItem $env:FEROZ_DATOS -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)) MB"
+      - name: Icono y enlace feroz-editor
+        shell: powershell
+        env:
+          FEROZ_SIN_NAVEGADOR: '1'
+        run: |
+          foreach ($c in 'Desktop', 'Programs') { $l = Join-Path ([Environment]::GetFolderPath($c)) 'Feroz Editor.lnk'; "$c : $(Test-Path $l)"; if (-not (Test-Path $l)) { exit 1 } }
+          $s = (New-Object -ComObject WScript.Shell).CreateShortcut($l); "icono: $($s.IconLocation)"; "abre: $($s.Arguments)"
+          function Responde { try { (Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 http://localhost:4320/api/acceso).StatusCode -eq 200 } catch { $false } }
+          function Cerrar { try { Invoke-WebRequest -UseBasicParsing -Method Post http://localhost:4320/api/cerrar | Out-Null } catch {}; Start-Sleep 2 }
+          foreach ($forma in 'feroz-editor://abrir', $l) {
+            if (Responde) { "== ya estaba abierto"; exit 1 }
+            $t = Get-Date; Start-Process $forma
+            $ok = $false; for ($i = 0; $i -lt 40 -and -not $ok; $i++) { Start-Sleep -Milliseconds 500; $ok = Responde }
+            "== con $forma abre: $ok en $([int]((Get-Date) - $t).TotalSeconds) s"; if (-not $ok) { exit 1 }
+            Cerrar
+          }
       - name: Abrir como lo abre la guia
         shell: powershell
         run: |
@@ -79,6 +95,15 @@ jobs:
           time bash plugins/feroz-editor/instalar.sh
           time bash plugins/feroz-editor/instalar.sh
           du -sh "$HOME/FerozEditor"
+      - name: Icono y enlace feroz-editor
+        run: |
+          responde() { curl -fsS -m 3 -o /dev/null http://localhost:4320/api/acceso 2>/dev/null; }
+          for forma in feroz-editor://abrir "$HOME/Applications/Feroz Editor.app"; do
+            responde && { echo "== ya estaba abierto"; exit 1; }
+            open "$forma"; ok=no; for _ in $(seq 40); do responde && { ok=si; break; }; sleep 0.5; done
+            echo "== con $forma abre: $ok"; [ $ok = si ] || exit 1
+            curl -s -X POST http://localhost:4320/api/cerrar; sleep 2
+          done
       - name: Preparar un video
         env:
           EQUIPO: ${{ matrix.nombre }}
