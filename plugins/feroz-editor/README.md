@@ -2,22 +2,14 @@
 
 Funciona en **Mac** y en **Windows**, dentro de Claude Code (app de escritorio, pestaña Code, o la terminal).
 
-1. Descomprime este ZIP en una carpeta fija (por ejemplo `Documentos/feroz-editor`). No la borres después. Tiene que estar en el disco del computador: Claude Code no acepta plugins desde un disco externo o de red.
-2. Abre **Claude Code**.
-3. Escribe, cambiando la ruta por la tuya:
-   ```
-   /plugin marketplace add "/Users/TU-USUARIO/Documents/feroz-editor"
-   ```
-   En Windows: `/plugin marketplace add "C:\Users\TU-USUARIO\Documents\feroz-editor"`
-4. Luego:
-   ```
-   /plugin install feroz-editor@feroz-content-lab-editor
-   ```
-5. Reinicia Claude Code y escribe:
-   ```
-   /feroz-editor-instalar
-   ```
-   Te instala lo necesario (Node, FFmpeg y Python con la transcripción) y crea tu carpeta `FerozEditor`.
+1. Baja `feroz-editor.zip`. No lo descomprimas.
+2. Abre la app de **Claude** (con plan de pago), toca `</>` y entra a **Plugins › Agregar › Subir plugin**. Escoge el archivo y toca **Subir**.
+3. En una sesión nueva escribe `instala feroz editor` y di que sí. El instalador deja Python, Node, FFmpeg y los modelos dentro de tu carpeta `FerozEditor`. No usa Homebrew ni winget y **no pide la contraseña del computador**.
+4. Pega tu llave del laboratorio en el editor y autoriza a Claude en el navegador cuando te lo ofrezca.
+
+Si en Mac sale la ventana «Install Command Line Developer Tools», toca **Cancel**: no hace falta.
+
+También se puede instalar desde la terminal con `/plugin marketplace add ferozcontentlab/feroz-editor`, `/plugin install feroz-editor@feroz-content-lab-editor` y `/feroz-editor-instalar`.
 
 ## Comandos
 | Comando | Qué hace |

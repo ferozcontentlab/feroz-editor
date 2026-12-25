@@ -47,6 +47,5 @@ Este repo no los cambia; sin ellos, CODEOWNERS solo pide revisión y no la exige
 Necesitan datos de Alejo y Gabriel; no se hicieron a propósito:
 
 - **LICENSE.** No hay licencia. `claude plugin validate` lo avisa (la pasa igual) y el directorio de plugins de Claude la exige si algún día se envía ahí. Hay que decidir cuál y quién figura como titular.
-- **Versiones fijas en `plugins/feroz-editor/editor/requirements.txt`.** Hoy `faster-whisper`, `mediapipe`, `opencv-python` y `numpy` van sin versión, así que cada instalación puede traer algo distinto. Hay que fijar las que funcionan en las máquinas de Alejo y Gabriel (Mac y Windows, Python 3.10 a 3.12).
 - **Pinterest** viene apagado (`FEROZ_PINTEREST=1` lo enciende). Falta decidir si se queda así; está en un commit aparte para quitarlo fácil.
-- **Instalación por ZIP** (INSTALAR.md): con el `source` fijado, el marketplace local del ZIP también baja el plugin desde GitHub, así que necesita internet y el repo público. Si se quiere que el ZIP funcione solo, hay que dejarle su propio `marketplace.json` con `"./plugins/feroz-editor"`.
+- **ZIP para subir a Claude.** `scripts/empacar.sh` lo arma desde el commit actual. Quien instala así no recibe las versiones nuevas solo: tiene que volver a subir el ZIP.
