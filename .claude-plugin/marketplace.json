@@ -15,7 +15,7 @@
         "url": "https://github.com/ferozcontentlab/feroz-editor.git",
         "path": "plugins/feroz-editor",
         "ref": "main",
-        "sha": "cc908f4ce63d30e09640f6364ba97c6790b05c2e"
+        "sha": "6b7c8fa63d3712bb93499a379b32ac0cd05dc93b"
       },
       "description": "Feroz Editor: asistente de rodaje y editor de reels de Feroz Content Lab. Formatos Talking Head, 101 y B-roll con frase, corte automático, línea de tiempo, canción y revisión final; el hook de texto sale de la clase Psicología del Hook.",
       "version": "0.11.0"
