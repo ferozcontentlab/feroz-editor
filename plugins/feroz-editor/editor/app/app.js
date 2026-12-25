@@ -314,7 +314,7 @@ function vRevision() {
     else { T.push(['w', '! Grabado en horizontal']); sube('warn'); por.push('Lo grabaste en horizontal: recorté el centro para dejarlo vertical. La próxima vez graba con el celular parado.'); }
   }
   if (c.top >= f.peloMin) T.push(['v', '✓ Aire sobre la cabeza']);
-  else { T.push(['x', '✗ Cabeza muy arriba']); sube('bad'); por.push(`${f.regla} Tu pelo empieza al ${Math.round(c.top * 100)} % del alto y este formato necesita que empiece del ${Math.round(f.peloMin * 100)} % hacia abajo: aleja el celular o súbelo un poco.`); }
+  else { T.push(['x', '✗ Cabeza muy arriba']); sube('bad'); por.push(`${f.regla} Tu pelo empieza al ${Math.floor(c.top * 100)} % del alto y este formato necesita que empiece del ${Math.round(f.peloMin * 100)} % hacia abajo: aleja el celular o súbelo un poco.`); }
   if (c.cx > 0.38 && c.cx < 0.62) T.push(['v', '✓ Centrado']);
   else { T.push(['w', '! Descentrado']); sube('warn'); por.push('Quedaste hacia un lado. Los textos van centrados, así que se pueden ver corridos respecto a tu cara.'); }
   const PILL = { ok: 'Sirve', warn: 'Sirve, con ojo', bad: 'Repetir' };

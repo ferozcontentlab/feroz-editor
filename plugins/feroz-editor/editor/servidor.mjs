@@ -277,7 +277,7 @@ Haz dos cosas, con cuidado y sin inventar:
 2. "quitar": rangos [desde, hasta] (números inclusive) de palabras que sobran en el video final:
 - Intentos repetidos: la persona empieza una frase, se equivoca y la vuelve a decir. Quita los intentos fallidos y deja el último completo.
 - Comentarios para sí misma o para quien graba, fuera del guion ("eso quedó mal", "otra vez", "espera", "eso está muy separado pero bueno").
-No quites repeticiones dichas a propósito (énfasis, enumeraciones) ni recortes el contenido. Lo que quede debe leerse de corrido.
+No quites repeticiones dichas a propósito (énfasis, enumeraciones, contrastes como "no es esto, es esto otro") ni recortes el contenido. Lo que quede debe leerse de corrido.
 
 Responde SOLO con JSON válido, sin texto antes ni después: {"corregir":[{"i":0,"w":""}],"quitar":[[0,0]]}`;
   const r = await preguntar(pedido); if (r.falta || r.cod !== 0) return;

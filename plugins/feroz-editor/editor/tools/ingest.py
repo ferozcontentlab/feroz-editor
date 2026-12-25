@@ -207,6 +207,9 @@ def norma(w):
     return re.sub(r"[^a-z0-9ñ]", "", "".join(c for c in w if unicodedata.category(c) != "Mn" or c == "̃"))
 
 
+NIEGA = {"no", "ni", "nunca", "tampoco", "jamas"}
+
+
 def marcar(pal, sil, pausa):
     """Propone que quitar. Cada palabra queda con q = '' (se queda) o el motivo por el que se quita."""
     import re
@@ -247,6 +250,10 @@ def marcar(pal, sil, pausa):
                         return True
                 return False
             for j in range(k + 2, min(k + 19, len(viva) - 3)):
+                # "no hablo de estar X, hablo de estar Y": el "no" solo va antes de la primera, es un contraste
+                # y no un intento fallido. Si se quitara, el video diria lo contrario.
+                if k and N[viva[k - 1]] in NIEGA and N[viva[j - 1]] not in NIEGA:
+                    continue
                 if all(N[viva[k + d]] and N[viva[k + d]] == N[viva[j + d]] for d in range(3)) and sigue(k, j):
                     for i in viva[k:j]:
                         pal[i]["q"] = "repetida"
