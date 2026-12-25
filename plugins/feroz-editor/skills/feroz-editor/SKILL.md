@@ -12,7 +12,7 @@ Habla en español, simple.
 ## Pasos
 1. Revisa que el computador esté preparado: tiene que existir el Python del editor, `~/FerozEditor/.venv/bin/python` (Windows: `%USERPROFILE%\FerozEditor\.venv\Scripts\python.exe`). Si no existe, el editor abre pero no puede transcribir ningún video: corre primero la skill `feroz-editor-instalar` y vuelve aquí cuando termine.
 2. Mira si ya está abierto: pide `http://localhost:4320/api/acceso`. Si responde, no arranques otro.
-3. Si no responde, arráncalo **en segundo plano** (tiene que seguir corriendo mientras la persona edita):
+3. Si no responde y existe el ícono, ábrelo con él y termina aquí: Mac `open "$HOME/Applications/Feroz Editor.app"`, Windows `Start-Process 'feroz-editor://abrir'`. Si no hay ícono, arráncalo **en segundo plano** (tiene que seguir corriendo mientras la persona edita):
    - Mac: `bash "<plugin>/abrir.sh"`
    - Windows: `powershell -NoProfile -ExecutionPolicy Bypass -File "<plugin>\abrir.ps1"`
    Si falla porque falta Node, corre la skill `feroz-editor-instalar`.

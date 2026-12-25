@@ -55,5 +55,9 @@ Correr 'FFmpeg no arranca.' (Join-Path $Bin 'ffmpeg.exe') @('-version')
 Correr 'no cargaron las piezas de transcripcion.' $Py @('-c', 'import faster_whisper, av, numpy')
 Correr 'no cargaron las piezas de recorte.' $Py @('-c', 'import mediapipe, cv2')
 & $Uv cache clean --quiet
+# si quedo abierto uno de antes, se cierra (salvo que este trabajando en un video)
+try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 -Method Post http://localhost:4320/api/cerrar | Out-Null; Start-Sleep 1 } catch {}
+$env:FEROZ_DATOS = $Datos
+& (Join-Path $Aqui 'icono\instalar-icono.ps1')
 Set-Content (Join-Path $Prog 'listo') $UvVersion
 Write-Output "`nLISTO: Feroz Editor quedo instalado en $Datos"

@@ -10,7 +10,7 @@ La carpeta del plugin es la **base directory** de esta skill subiendo dos nivele
 Habla en español, simple, sin tecnicismos. La persona puede ser principiante. Haz tú todo lo que puedas y no le pidas que escriba comandos.
 
 ## 1. Explica en dos líneas y pide un solo permiso
-Dile que vas a instalar el editor en la carpeta `FerozEditor`, que baja cerca de 700 MB, que tarda unos minutos y que **no pide la contraseña del computador**. Pregunta «¿Lo instalo?» y sigue con su sí.
+Dile que vas a instalar el editor en la carpeta `FerozEditor`, que te deja un ícono «Feroz Editor» para abrirlo, que baja cerca de 700 MB, que tarda unos minutos y que **no pide la contraseña del computador**. Pregunta «¿Lo instalo?» y sigue con su sí.
 
 ## 2. Corre el instalador
 Es un solo programa que lo hace todo (Python, Node, FFmpeg, transcripción y recorte). Córrelo en segundo plano y cuéntale en qué paso va, porque puede tardar más de 2 minutos:
@@ -23,7 +23,7 @@ Terminó bien si la última línea empieza por `LISTO:`. Si sale `ERROR:`, expl�
 No instales Homebrew, winget, Xcode ni nada por fuera del instalador, y no uses el `python3` ni el `git` del Mac: hacen salir una ventana de Apple que confunde. Si a la persona le sale una ventana «Install Command Line Developer Tools», que le dé **Cancelar**: no hace falta. **Nunca pidas la contraseña del computador**; si la persona la escribe en el chat, dile que la cambie.
 
 ## 3. Abre el editor
-Ábrelo como explica la skill `feroz-editor`, antes de conectar la cuenta. Para los comandos de abajo, `node` es `~/FerozEditor/programas/bin/node` (Windows: `%USERPROFILE%\FerozEditor\programas\bin\node.exe`).
+Ábrelo con el ícono, antes de conectar la cuenta: Mac `open "$HOME/Applications/Feroz Editor.app"`, Windows `Start-Process 'feroz-editor://abrir'`. Si no abre, hazlo como explica la skill `feroz-editor`. Para los comandos de abajo, `node` es `~/FerozEditor/programas/bin/node` (Windows: `%USERPROFILE%\FerozEditor\programas\bin\node.exe`).
 
 ## 4. Conectar la cuenta de Feroz
 El editor solo abre para miembros activos de Feroz Content Lab: pide la llave que cada persona crea en el laboratorio. Es la misma que usa la skill `feroz-laboratorio`, así que si ya la conectó, no hay que hacer nada.
@@ -55,4 +55,4 @@ Muestra una lista con ✓ o ✗ para: Node, FFmpeg, Python, piezas de Python, ca
 
 Avísale a la persona: un video de 2 minutos tarda cerca de 9 minutos en prepararse.
 
-Al terminar dile que para usarlo escribe `/feroz-editor`, y que `/feroz-hook` le propone el hook de texto de su reel.
+Al terminar dile que **no tiene que volver a Claude para usarlo**: abre el ícono «Feroz Editor» (Mac: Cmd + espacio y escribe Feroz; Windows: en el Escritorio). En Mac ofrécele mostrarle el ícono en Finder (`open -R "$HOME/Applications/Feroz Editor.app"`) para que lo arrastre al Dock. Cuéntale también que `/feroz-hook` le propone el hook de texto de su reel.
